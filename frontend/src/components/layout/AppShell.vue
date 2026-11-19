@@ -83,7 +83,7 @@ async function signOut() {
 
     <!-- Mobile top bar -->
     <header
-      class="sticky top-0 z-40 flex items-center justify-between border-b border-sand-200/70 bg-flamingo-50/85 px-4 py-3 backdrop-blur md:hidden"
+      class="sticky top-0 z-40 flex items-center justify-between border-b border-sand-200/70 bg-flamingo-50/85 px-4 pb-3 pt-[calc(env(safe-area-inset-top)_+_0.75rem)] backdrop-blur md:hidden"
     >
       <RouterLink :to="{ name: 'dashboard' }" class="flex items-center gap-2">
         <span

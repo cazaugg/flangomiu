@@ -1,3 +1,4 @@
+import mimetypes
 import os
 
 from flask import Flask, abort, jsonify, send_from_directory
@@ -8,6 +9,10 @@ from .extensions import cors, db
 
 IMMUTABLE = "public, max-age=31536000, immutable"
 NO_CACHE = "no-cache"
+
+# The production image (python-slim) ships no /etc/mime.types, so Flask would
+# otherwise serve the PWA manifest as application/octet-stream.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def _register_frontend(app: Flask) -> None:

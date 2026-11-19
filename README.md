@@ -187,6 +187,32 @@ zusätzlich extern (z. B. restic) sichern.
 > Tabellen. Nur lokal für Demo-Daten verwenden, niemals auf der
 > Produktions-Instanz.
 
+## PWA
+
+Flagomiu ist eine installierbare PWA: „Zum Startbildschirm hinzufügen" bzw.
+„Installieren" im Browser ergibt eine eigenständige App. Der Service Worker
+(`vite-plugin-pwa`, `autoUpdate`) cached die App-Shell; zusätzlich bleiben
+bereits angesehene Bilder offline verfügbar (`CacheFirst`, begrenzt auf 200
+Einträge / 30 Tage). Alle anderen Inhalte (Tagebuch, Kalender, …) benötigen
+eine Verbindung — die API wird nie aus dem Cache beantwortet. Der Service
+Worker ist nur im Produktions-Build aktiv, nicht im Vite-Dev-Server.
+
+Die Icon-Quelle liegt in `frontend/icons/icon-source.jpg`, die gerenderten PNGs
+in `frontend/public/icons/` (quadratischer Mittelkropf). Nach einer
+Icon-Änderung neu generieren (`pacman -S imagemagick`):
+
+```bash
+cd frontend
+for size in 192 512; do
+  magick icons/icon-source.jpg -gravity center -resize ${size}x${size}^ \
+    -gravity center -extent ${size}x${size} public/icons/pwa-$size.png
+  magick icons/icon-source.jpg -gravity center -resize ${size}x${size}^ \
+    -gravity center -extent ${size}x${size} public/icons/pwa-maskable-$size.png
+done
+magick icons/icon-source.jpg -gravity center -resize 180x180^ \
+  -gravity center -extent 180x180 public/icons/apple-touch-icon.png
+```
+
 ## Projektstruktur
 
 ```

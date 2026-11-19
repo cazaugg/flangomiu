@@ -1,5 +1,6 @@
 from flask import Blueprint, abort, current_app, jsonify, request, send_from_directory
 
+from .. import IMMUTABLE
 from ..extensions import db
 from ..media import allowed, delete_picture_files, store_picture
 from ..models import Picture
@@ -15,7 +16,11 @@ def list_pictures():
 
 
 def _send(relative_path):
-    return send_from_directory(current_app.config["UPLOAD_FOLDER"], relative_path)
+    response = send_from_directory(current_app.config["UPLOAD_FOLDER"], relative_path)
+    # Picture URLs are immutable: uploads always create a new id and files
+    # are never replaced in place, so browsers may cache them hard.
+    response.headers["Cache-Control"] = IMMUTABLE
+    return response
 
 
 @bp.get("/<int:picture_id>/file")
