@@ -6,7 +6,7 @@ services:
     image: flagomiu:latest
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "8100:8100"
     environment:
       APP_ENV: production
       SECRET_KEY: ${SECRET_KEY:-}
@@ -27,7 +27,7 @@ services:
         - CMD
         - python
         - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/api/health', timeout=4)
       interval: 30s
       timeout: 5s
       retries: 3
