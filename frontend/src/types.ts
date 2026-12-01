@@ -18,12 +18,21 @@ export interface Picture {
   thumb: string
 }
 
+export type UserRole = 'admin' | 'write' | 'read'
+
+export interface Account {
+  username: string
+  role: UserRole
+}
+
 export interface Person {
   id: number
   name: string
   description: string
   birthday: string | null
   picture: Picture | null
+  account?: Account | null
+  has_content?: boolean
 }
 
 export interface EventItem {
@@ -93,9 +102,7 @@ export interface KnowledgeEntry {
   updated_at: string | null
 }
 
-export interface User {
-  id: number
+export interface User extends Person {
   username: string
-  write_access: boolean
-  person: Person | null
+  role: UserRole
 }

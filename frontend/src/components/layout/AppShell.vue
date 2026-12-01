@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
+import PasswordForm from '@/components/auth/PasswordForm.vue'
 import BaseAvatar from '@/components/ui/BaseAvatar.vue'
 import BaseIconButton from '@/components/ui/BaseIconButton.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -12,6 +13,13 @@ const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const tasks = useTasksStore()
+
+const passwordOpen = ref(false)
+
+const roleLabel = computed(() => {
+  if (auth.isAdmin) return t('auth.roleAdmin')
+  return auth.isWriter ? t('auth.roleWrite') : t('auth.roleRead')
+})
 
 const nav = computed(() => [
   { name: 'dashboard', label: t('nav.dashboard'), icon: '🏡' },
@@ -69,14 +77,15 @@ async function signOut() {
 
       <div class="mt-6 rounded-2xl bg-sand-100 p-3">
         <div class="flex items-center gap-3">
-          <BaseAvatar :name="auth.displayName" :src="auth.user?.person?.picture?.url" size="sm" />
+          <BaseAvatar :name="auth.displayName" :src="auth.user?.picture?.url" size="sm" />
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium text-clay-700">{{ auth.displayName }}</p>
-            <p class="text-xs text-stone-400">
-              {{ auth.isWriter ? 'Schreibzugriff' : 'Nur Lesen' }}
-            </p>
+            <p class="text-xs text-stone-400">{{ roleLabel }}</p>
           </div>
-          <BaseIconButton label="Abmelden" @click="signOut">⎋</BaseIconButton>
+          <BaseIconButton :label="t('auth.changePassword')" @click="passwordOpen = true"
+            >🔑</BaseIconButton
+          >
+          <BaseIconButton :label="t('common.logout')" @click="signOut">⎋</BaseIconButton>
         </div>
       </div>
     </aside>
@@ -93,7 +102,12 @@ async function signOut() {
         </span>
         <span class="font-display text-lg font-semibold text-clay-700">Flagomiu</span>
       </RouterLink>
-      <BaseIconButton label="Abmelden" @click="signOut">⎋</BaseIconButton>
+      <div class="flex items-center gap-1">
+        <BaseIconButton :label="t('auth.changePassword')" @click="passwordOpen = true"
+          >🔑</BaseIconButton
+        >
+        <BaseIconButton :label="t('common.logout')" @click="signOut">⎋</BaseIconButton>
+      </div>
     </header>
 
     <div class="md:pl-72">
@@ -124,4 +138,6 @@ async function signOut() {
       </RouterLink>
     </nav>
   </div>
+
+  <PasswordForm :open="passwordOpen" @close="passwordOpen = false" />
 </template>

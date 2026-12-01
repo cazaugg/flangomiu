@@ -9,8 +9,9 @@ export const useAuthStore = defineStore('auth', () => {
   const ready = ref(false)
 
   const isAuthenticated = computed(() => user.value !== null)
-  const isWriter = computed(() => user.value?.write_access === true)
-  const displayName = computed(() => user.value?.person?.name || user.value?.username || '')
+  const isAdmin = computed(() => user.value?.role === 'admin')
+  const isWriter = computed(() => user.value?.role === 'admin' || user.value?.role === 'write')
+  const displayName = computed(() => user.value?.name || user.value?.username || '')
 
   async function fetchMe() {
     try {
@@ -36,5 +37,20 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { user, ready, isAuthenticated, isWriter, displayName, fetchMe, login, logout }
+  async function changePassword(currentPassword: string, newPassword: string) {
+    await authApi.changePassword(currentPassword, newPassword)
+  }
+
+  return {
+    user,
+    ready,
+    isAuthenticated,
+    isWriter,
+    isAdmin,
+    displayName,
+    fetchMe,
+    login,
+    logout,
+    changePassword,
+  }
 })

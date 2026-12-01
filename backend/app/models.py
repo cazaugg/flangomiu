@@ -5,6 +5,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .extensions import db
 
+ROLES = ("admin", "write", "read")
+MIN_PASSWORD_LENGTH = 8
+
 picture_event = db.Table(
     "picture_event",
     db.Column("picture_id", db.Integer, db.ForeignKey("picture.id"), primary_key=True),
@@ -51,14 +54,47 @@ class Person(db.Model):
     picture_id = db.Column(db.Integer, db.ForeignKey("picture.id"), nullable=True)
     picture = db.relationship("Picture", foreign_keys=[picture_id])
 
-    def to_dict(self):
-        return {
+    # Optional login: a person without these fields has no account.
+    username = db.Column(db.String(80), unique=True, nullable=True)
+    password_hash = db.Column(db.String(255), nullable=True)
+    role = db.Column(db.String(16), nullable=True)  # admin / write / read
+
+    @property
+    def has_login(self):
+        return bool(self.username and self.password_hash)
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        if not self.password_hash:
+            return False
+        return check_password_hash(self.password_hash, password)
+
+    def account_dict(self):
+        return {"username": self.username, "role": self.role} if self.has_login else None
+
+    def summary(self):
+        return {"id": self.id, "username": self.username, "name": self.name}
+
+    def to_dict(self, with_account=False):
+        data = {
             "id": self.id,
             "name": self.name,
             "description": self.description or "",
             "birthday": self.birthday.isoformat() if self.birthday else None,
             "picture": self.picture.to_dict() if self.picture else None,
         }
+        if with_account:
+            data["account"] = self.account_dict()
+        return data
+
+    def to_account_dict(self):
+        """Payload for auth/me and login: the person plus its account fields."""
+        data = self.to_dict()
+        data["username"] = self.username
+        data["role"] = self.role
+        return data
 
 
 class Event(db.Model):
@@ -107,37 +143,6 @@ class Event(db.Model):
         }
 
 
-class User(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    person_id = db.Column(db.Integer, db.ForeignKey("person.id"), nullable=True)
-    username = db.Column(db.String(80), unique=True, nullable=False)
-    password_hash = db.Column(db.String(255), nullable=False)
-    write_access = db.Column(db.Boolean, default=False)
-
-    person = db.relationship("Person")
-
-    def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
-
-    def check_password(self, password):
-        return check_password_hash(self.password_hash, password)
-
-    def to_dict(self):
-        return {
-            "id": self.id,
-            "username": self.username,
-            "write_access": bool(self.write_access),
-            "person": self.person.to_dict() if self.person else None,
-        }
-
-    def summary(self):
-        return {
-            "id": self.id,
-            "username": self.username,
-            "name": self.person.name if self.person else self.username,
-        }
-
-
 class Tag(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(60), unique=True, nullable=False)
@@ -148,14 +153,14 @@ class Tag(db.Model):
 
 class Pin(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    person_id = db.Column(db.Integer, db.ForeignKey("person.id"), nullable=False)
     author = db.Column(db.String(255), default="")
     text = db.Column(db.Text, default="")
     image_id = db.Column(db.Integer, db.ForeignKey("picture.id"), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
 
-    user = db.relationship("User")
+    person = db.relationship("Person")
     image = db.relationship("Picture", foreign_keys=[image_id])
     tags = db.relationship("Tag", secondary=pin_tag, backref="pins", order_by=Tag.name)
 
@@ -166,7 +171,7 @@ class Pin(db.Model):
             "text": self.text or "",
             "image": self.image.to_dict() if self.image else None,
             "tags": [tag.to_dict() for tag in self.tags],
-            "user": self.user.summary() if self.user else None,
+            "user": self.person.summary() if self.person else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

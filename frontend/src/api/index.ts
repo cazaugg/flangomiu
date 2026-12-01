@@ -8,6 +8,7 @@ import type {
   PinItem,
   Subject,
   User,
+  UserRole,
 } from '@/types'
 import { api } from './client'
 
@@ -41,6 +42,18 @@ export interface PersonPayload {
   picture_id?: number | null
 }
 
+export interface AccountPayload {
+  username: string
+  password?: string
+  role: UserRole
+}
+
+/** Person fields plus an optional account, as submitted by the combined
+ * person editor (admins may create/change a login in the same save). */
+export interface PersonSubmitPayload extends PersonPayload {
+  account?: AccountPayload
+}
+
 export interface PinPayload {
   author?: string
   text?: string
@@ -63,6 +76,11 @@ export const authApi = {
   login: (username: string, password: string) =>
     api.post<{ user: User }>('/auth/login', { username, password }),
   logout: () => api.post<{ ok: boolean }>('/auth/logout'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.put<{ ok: boolean }>('/auth/password', {
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
 }
 
 export const eventsApi = {
@@ -92,6 +110,13 @@ export const peopleApi = {
   update: (id: number, payload: PersonPayload) =>
     api.put<{ person: Person }>(`/people/${id}`, payload),
   remove: (id: number) => api.del<{ ok: boolean }>(`/people/${id}`),
+  createAccount: (id: number, payload: AccountPayload) =>
+    api.post<{ person: Person }>(`/people/${id}/account`, payload),
+  updateAccount: (id: number, payload: Partial<AccountPayload>) =>
+    api.put<{ person: Person }>(`/people/${id}/account`, payload),
+  removeAccount: (id: number) => api.del<{ person: Person }>(`/people/${id}/account`),
+  resetAccountPassword: (id: number, password: string) =>
+    api.put<{ person: Person }>(`/people/${id}/account/password`, { password }),
 }
 
 export const tasksApi = {

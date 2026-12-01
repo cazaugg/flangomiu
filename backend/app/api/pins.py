@@ -90,7 +90,7 @@ def _owned_pin(pin_id):
     pin = db.session.get(Pin, pin_id)
     if not pin:
         return None, (jsonify({"error": "not found"}), 404)
-    if pin.user_id != g.user.id:
+    if pin.person_id != g.user.id:
         return None, (jsonify({"error": "only the owner may change this pin"}), 403)
     return pin, None
 
@@ -108,7 +108,7 @@ def create_pin():
     text = (data.get("text") or "").strip()
     upload_file = request.files.get("file")
 
-    pin = Pin(user_id=g.user.id)
+    pin = Pin(person_id=g.user.id)
     error = _apply_image(pin, upload_file)
     if error:
         return jsonify({"error": error}), 400

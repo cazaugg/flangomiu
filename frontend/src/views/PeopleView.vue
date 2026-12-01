@@ -8,7 +8,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BasePageHeader from '@/components/ui/BasePageHeader.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
-import type { PersonPayload } from '@/api'
+import type { PersonSubmitPayload } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { usePeopleStore } from '@/stores/people'
 import { useUiStore } from '@/stores/ui'
@@ -34,16 +34,50 @@ function openEdit(person: Person) {
   formOpen.value = true
 }
 
-async function submit(payload: PersonPayload) {
+function syncFromStore() {
+  if (editing.value) {
+    editing.value = people.items.find((item) => item.id === editing.value!.id) ?? editing.value
+  }
+}
+
+async function submit(payload: PersonSubmitPayload) {
+  const { account, ...personFields } = payload
   try {
     if (editing.value) {
-      await people.update(editing.value.id, payload)
-      ui.success('Person aktualisiert.')
+      const id = editing.value.id
+      await people.update(id, personFields)
+      if (account) {
+        if (editing.value.account) {
+          await people.updateAccount(id, { username: account.username, role: account.role })
+          ui.success(t('people.accountUpdated'))
+        } else {
+          await people.createAccount(id, account)
+          ui.success(t('people.accountCreated'))
+        }
+      } else {
+        ui.success('Person aktualisiert.')
+      }
+      syncFromStore()
+      formOpen.value = false
     } else {
-      await people.create(payload)
-      ui.success('Person hinzugefügt.')
+      const created = await people.create(personFields)
+      if (account) {
+        try {
+          await people.createAccount(created.id, account)
+          ui.success(t('people.personAccountCreated'))
+        } catch (error) {
+          // The person is saved already: keep the modal open as that
+          // person's editor so the login can be fixed without creating
+          // a duplicate person.
+          editing.value = created
+          ui.error((error as Error).message)
+          return
+        }
+      } else {
+        ui.success('Person hinzugefügt.')
+      }
+      formOpen.value = false
     }
-    formOpen.value = false
   } catch (error) {
     ui.error((error as Error).message)
   }
@@ -54,6 +88,28 @@ async function remove(person: Person) {
   try {
     await people.remove(person.id)
     ui.success('Gelöscht.')
+  } catch (error) {
+    ui.error((error as Error).message)
+  }
+}
+
+async function resetAccountPassword(password: string) {
+  if (!editing.value) return
+  try {
+    await people.resetAccountPassword(editing.value.id, password)
+    ui.success(t('people.passwordReset'))
+  } catch (error) {
+    ui.error((error as Error).message)
+  }
+}
+
+async function deactivateAccount() {
+  if (!editing.value) return
+  try {
+    await people.removeAccount(editing.value.id)
+    syncFromStore()
+    ui.success(t('people.accountDeactivated'))
+    formOpen.value = false
   } catch (error) {
     ui.error((error as Error).message)
   }
@@ -87,8 +143,11 @@ async function remove(person: Person) {
       :open="formOpen"
       :initial="editing"
       :title="editing ? t('people.edit') : t('people.new')"
+      :show-account="auth.isAdmin"
       @close="formOpen = false"
       @submit="submit"
+      @reset-password="resetAccountPassword"
+      @deactivate="deactivateAccount"
     />
   </div>
 </template>

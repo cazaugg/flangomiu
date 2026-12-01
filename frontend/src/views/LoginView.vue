@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -9,14 +9,23 @@ import BaseInput from '@/components/ui/BaseInput.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 
+const isDev = import.meta.env.DEV
+
+// The demo hint (with the demo credentials) must never ship in production
+// bundles. With DEV statically false, this folds to null and the dynamic
+// import is dropped entirely.
+const DemoHint = isDev
+  ? defineAsyncComponent(() => import('@/components/auth/LoginDemoHint.vue'))
+  : null
+
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const ui = useUiStore()
 
-const username = ref('admin')
-const password = ref('flamingo')
+const username = ref(isDev ? 'admin' : '')
+const password = ref(isDev ? 'flamingo' : '')
 const error = ref('')
 const loading = ref(false)
 
@@ -85,10 +94,7 @@ async function submit() {
           {{ loading ? t('common.loading') : t('auth.login') }}
         </BaseButton>
 
-        <p class="rounded-2xl bg-sand-100 px-4 py-3 text-xs text-stone-500">
-          Demo: <strong>admin</strong> / <strong>flamingo</strong> (Schreibzugriff) oder
-          <strong>gast</strong> / <strong>flamingo</strong> (nur Lesen).
-        </p>
+        <component :is="DemoHint" v-if="DemoHint" />
       </form>
     </div>
   </div>

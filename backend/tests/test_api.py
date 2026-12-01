@@ -1,10 +1,8 @@
 import io
 
-from app.models import User
 
-
-def login(client, username="admin"):
-    return client.post("/api/auth/login", json={"username": username, "password": "pw"})
+def login(client, username="admin", password="pw"):
+    return client.post("/api/auth/login", json={"username": username, "password": password})
 
 
 def png_bytes(color="#EE6C5A"):
@@ -234,6 +232,285 @@ def test_people_crud(client):
     created = client.post("/api/people", json={"name": "Anna"}).get_json()["person"]
     client.put(f"/api/people/{created['id']}", json={"name": "Anna M."})
     items = client.get("/api/people").get_json()["items"]
-    assert items[0]["name"] == "Anna M."
+    by_id = {item["id"]: item for item in items}
+    assert by_id[created["id"]]["name"] == "Anna M."
     assert client.delete(f"/api/people/{created['id']}").status_code == 200
-    assert client.get("/api/people").get_json()["items"] == []
+    names = [item["name"] for item in client.get("/api/people").get_json()["items"]]
+    assert "Anna M." not in names
+
+
+def test_people_requires_login(client):
+    assert client.get("/api/people").status_code == 401
+    login(client, "viewer")
+    assert client.get("/api/people").status_code == 200
+
+
+def test_account_lifecycle(client):
+    login(client)
+    person = client.post("/api/people", json={"name": "Mia"}).get_json()["person"]
+    assert person["account"] is None
+
+    created = client.post(
+        f"/api/people/{person['id']}/account",
+        json={"username": "mia", "password": "geheim123", "role": "read"},
+    )
+    assert created.status_code == 201
+    assert created.get_json()["person"]["account"] == {"username": "mia", "role": "read"}
+
+    # The new account can log in and is read-only.
+    assert client.post(
+        "/api/auth/login", json={"username": "mia", "password": "geheim123"}
+    ).status_code == 200
+    assert client.post("/api/events", json={"title": "X"}).status_code == 403
+
+    # Promote to write access.
+    login(client)
+    updated = client.put(f"/api/people/{person['id']}/account", json={"role": "write"})
+    assert updated.status_code == 200
+    assert updated.get_json()["person"]["account"]["role"] == "write"
+    login(client, "mia")
+    assert client.post("/api/events", json={"title": "X"}).status_code == 201
+
+    # Admin password reset.
+    login(client)
+    assert (
+        client.put(
+            f"/api/people/{person['id']}/account/password", json={"password": "neuespasswort"}
+        ).status_code
+        == 200
+    )
+    assert client.post(
+        "/api/auth/login", json={"username": "mia", "password": "geheim123"}
+    ).status_code == 401
+    assert client.post(
+        "/api/auth/login", json={"username": "mia", "password": "neuespasswort"}
+    ).status_code == 200
+
+    # Remove the login again: the person stays, the account is gone.
+    login(client)
+    removed = client.delete(f"/api/people/{person['id']}/account")
+    assert removed.status_code == 200
+    assert removed.get_json()["person"]["account"] is None
+    items = client.get("/api/people").get_json()["items"]
+    assert any(item["id"] == person["id"] for item in items)
+    assert client.post(
+        "/api/auth/login", json={"username": "mia", "password": "neuespasswort"}
+    ).status_code == 401
+
+
+def test_account_management_requires_admin(client):
+    # Write users create "no login" people only.
+    login(client, "editor")
+    person = client.post("/api/people", json={"name": "Nur Person"}).get_json()["person"]
+    assert person["account"] is None
+    assert (
+        client.post(
+            f"/api/people/{person['id']}/account",
+            json={"username": "np", "password": "geheim123", "role": "write"},
+        ).status_code
+        == 403
+    )
+
+    # Read users can neither create people nor manage accounts.
+    login(client, "viewer")
+    assert client.post("/api/people", json={"name": "Nope"}).status_code == 403
+    assert (
+        client.post(
+            f"/api/people/{person['id']}/account",
+            json={"username": "np", "password": "geheim123", "role": "write"},
+        ).status_code
+        == 403
+    )
+
+
+def test_account_validation(client):
+    login(client)
+    person = client.post("/api/people", json={"name": "Mia"}).get_json()["person"]
+    url = f"/api/people/{person['id']}/account"
+
+    assert (
+        client.post(url, json={"username": "", "password": "geheim123", "role": "read"}).status_code
+        == 400
+    )
+    assert (
+        client.post(url, json={"username": "mia", "password": "kurz", "role": "read"}).status_code
+        == 400
+    )
+    assert (
+        client.post(url, json={"username": "mia", "password": "geheim123", "role": "chef"}).status_code
+        == 400
+    )
+    # Usernames must be unique.
+    assert (
+        client.post(url, json={"username": "editor", "password": "geheim123", "role": "read"}).status_code
+        == 400
+    )
+    # Unknown person.
+    assert (
+        client.post(
+            "/api/people/9999/account",
+            json={"username": "mia", "password": "geheim123", "role": "read"},
+        ).status_code
+        == 404
+    )
+
+
+def test_lockout_protection(client):
+    login(client)
+    me = client.get("/api/auth/me").get_json()["user"]
+    admin_id = me["id"]
+    account_url = f"/api/people/{admin_id}/account"
+
+    # Nobody may demote or remove their own login, or delete their own person.
+    assert client.put(account_url, json={"role": "read"}).status_code == 400
+    assert client.delete(account_url).status_code == 400
+    assert client.delete(f"/api/people/{admin_id}").status_code == 400
+
+    # A second admin exists: demoting the first one is allowed now.
+    helper = client.post("/api/people", json={"name": "Zweit"}).get_json()["person"]
+    assert (
+        client.post(
+            f"/api/people/{helper['id']}/account",
+            json={"username": "zweit", "password": "geheim123", "role": "admin"},
+        ).status_code
+        == 201
+    )
+    login(client, "zweit", password="geheim123")
+    assert client.put(account_url, json={"role": "write"}).status_code == 200
+
+    # The last admin must stay an admin.
+    assert client.put(f"/api/people/{helper['id']}/account", json={"role": "read"}).status_code == 400
+    assert client.delete(f"/api/people/{helper['id']}/account").status_code == 400
+    assert client.delete(f"/api/people/{helper['id']}").status_code == 400
+
+
+def test_write_user_cannot_delete_person_with_login(client):
+    login(client)
+    person = client.post("/api/people", json={"name": "Mia"}).get_json()["person"]
+    client.post(
+        f"/api/people/{person['id']}/account",
+        json={"username": "mia", "password": "geheim123", "role": "write"},
+    )
+    login(client, "editor")
+    assert client.delete(f"/api/people/{person['id']}").status_code == 403
+    login(client)
+    assert client.delete(f"/api/people/{person['id']}").status_code == 200
+
+
+def test_delete_blocked_when_person_has_content(client):
+    login(client)
+    person = client.post("/api/people", json={"name": "Mia"}).get_json()["person"]
+    event = client.post(
+        "/api/events", json={"title": "Zoo", "people_ids": [person["id"]]}
+    ).get_json()["event"]
+
+    blocked = client.delete(f"/api/people/{person['id']}")
+    assert blocked.status_code == 409
+
+    # Nothing was altered: person, event and participation survive.
+    items = client.get("/api/people").get_json()["items"]
+    assert any(item["id"] == person["id"] and item["has_content"] for item in items)
+    stored = client.get(f"/api/events/{event['id']}").get_json()["event"]
+    assert stored["title"] == "Zoo"
+    assert [p["id"] for p in stored["people"]] == [person["id"]]
+
+
+def test_delete_blocked_when_birthday_has_photo(client):
+    login(client)
+    person = client.post("/api/people", json={"name": "Mia", "birthday": "2015-06-21"}).get_json()["person"]
+    items = client.get("/api/diary?year=2026").get_json()["items"]
+    birthday = next(item for item in items if item["kind"] == "event_birthday")
+    assert birthday["picture_count"] == 0
+
+    # An empty auto-generated birthday does not block deletion...
+    assert client.delete(f"/api/people/{person['id']}").status_code == 200
+
+    # ...but one carrying photos is protected content.
+    person = client.post("/api/people", json={"name": "Mia", "birthday": "2015-06-21"}).get_json()["person"]
+    client.get("/api/diary?year=2026")
+    items = client.get("/api/diary?year=2026").get_json()["items"]
+    birthday = next(item for item in items if item["kind"] == "event_birthday")
+    client.post(
+        f"/api/events/{birthday['id']}/pictures",
+        data={"files": [(png_bytes(), "fest.png")]},
+        content_type="multipart/form-data",
+    )
+    assert client.delete(f"/api/people/{person['id']}").status_code == 409
+    items = client.get("/api/diary?year=2026").get_json()["items"]
+    assert any(item["kind"] == "event_birthday" and item["picture_count"] > 0 for item in items)
+
+
+def test_delete_blocked_when_person_owns_pins(client):
+    login(client)
+    person = client.post("/api/people", json={"name": "Mia"}).get_json()["person"]
+    client.post(
+        f"/api/people/{person['id']}/account",
+        json={"username": "mia", "password": "geheim123", "role": "write"},
+    )
+    login(client, "mia", password="geheim123")
+    client.post(
+        "/api/pins",
+        data={"text": "Mein Zitat"},
+        content_type="multipart/form-data",
+    )
+
+    login(client)
+    assert client.delete(f"/api/people/{person['id']}").status_code == 409
+    # The pin keeps its owner and the person stays in the directory.
+    pins = client.get("/api/pins").get_json()["items"]
+    assert pins[0]["user"]["username"] == "mia"
+    assert any(item["id"] == person["id"] for item in client.get("/api/people").get_json()["items"])
+
+    # Deactivating the account is the remedy: content stays, login goes.
+    removed = client.delete(f"/api/people/{person['id']}/account")
+    assert removed.status_code == 200
+    assert removed.get_json()["person"]["account"] is None
+    assert removed.get_json()["person"]["has_content"] is True
+    pins = client.get("/api/pins").get_json()["items"]
+    # The pin keeps its owner (by name); only the username is gone.
+    assert pins[0]["user"]["name"] == "Mia"
+    assert pins[0]["user"]["username"] is None
+
+
+def test_people_list_reports_has_content(client):
+    login(client)
+    person = client.post("/api/people", json={"name": "Mia"}).get_json()["person"]
+    items = client.get("/api/people").get_json()["items"]
+    entry = next(item for item in items if item["id"] == person["id"])
+    assert entry["has_content"] is False
+
+    client.post("/api/events", json={"title": "Zoo", "people_ids": [person["id"]]})
+    items = client.get("/api/people").get_json()["items"]
+    entry = next(item for item in items if item["id"] == person["id"])
+    assert entry["has_content"] is True
+
+
+def test_change_own_password(client):
+    login(client, "editor")
+    wrong = client.put(
+        "/api/auth/password", json={"current_password": "nope", "new_password": "neuespasswort"}
+    )
+    assert wrong.status_code == 403
+    short = client.put(
+        "/api/auth/password", json={"current_password": "pw", "new_password": "kurz"}
+    )
+    assert short.status_code == 400
+
+    ok = client.put(
+        "/api/auth/password", json={"current_password": "pw", "new_password": "neuespasswort"}
+    )
+    assert ok.status_code == 200
+    assert client.post("/api/auth/login", json={"username": "editor", "password": "pw"}).status_code == 401
+    assert (
+        client.post("/api/auth/login", json={"username": "editor", "password": "neuespasswort"}).status_code
+        == 200
+    )
+
+
+def test_me_reports_role(client):
+    login(client, "viewer")
+    user = client.get("/api/auth/me").get_json()["user"]
+    assert user["role"] == "read"
+    assert user["name"] == "Viewer"
+    login(client)
+    assert client.get("/api/auth/me").get_json()["user"]["role"] == "admin"

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { peopleApi, type PersonPayload } from '@/api'
+import { peopleApi, type AccountPayload, type PersonPayload } from '@/api'
 import type { Person } from '@/types'
 
 export const usePeopleStore = defineStore('people', () => {
@@ -10,6 +10,12 @@ export const usePeopleStore = defineStore('people', () => {
   const error = ref<string | null>(null)
 
   const sorted = computed(() => [...items.value].sort((a, b) => a.name.localeCompare(b.name, 'de')))
+
+  function upsert(person: Person) {
+    const index = items.value.findIndex((item) => item.id === person.id)
+    if (index >= 0) items.value[index] = person
+    else items.value.push(person)
+  }
 
   async function fetchAll() {
     loading.value = true
@@ -25,14 +31,13 @@ export const usePeopleStore = defineStore('people', () => {
 
   async function create(payload: PersonPayload) {
     const { person } = await peopleApi.create(payload)
-    items.value.push(person)
+    upsert(person)
     return person
   }
 
   async function update(id: number, payload: PersonPayload) {
     const { person } = await peopleApi.update(id, payload)
-    const index = items.value.findIndex((item) => item.id === id)
-    if (index >= 0) items.value[index] = person
+    upsert(person)
     return person
   }
 
@@ -41,5 +46,40 @@ export const usePeopleStore = defineStore('people', () => {
     items.value = items.value.filter((item) => item.id !== id)
   }
 
-  return { items, sorted, loading, error, fetchAll, create, update, remove }
+  async function createAccount(id: number, payload: AccountPayload) {
+    const { person } = await peopleApi.createAccount(id, payload)
+    upsert(person)
+    return person
+  }
+
+  async function updateAccount(id: number, payload: Partial<AccountPayload>) {
+    const { person } = await peopleApi.updateAccount(id, payload)
+    upsert(person)
+    return person
+  }
+
+  async function removeAccount(id: number) {
+    const { person } = await peopleApi.removeAccount(id)
+    upsert(person)
+    return person
+  }
+
+  async function resetAccountPassword(id: number, password: string) {
+    await peopleApi.resetAccountPassword(id, password)
+  }
+
+  return {
+    items,
+    sorted,
+    loading,
+    error,
+    fetchAll,
+    create,
+    update,
+    remove,
+    createAccount,
+    updateAccount,
+    removeAccount,
+    resetAccountPassword,
+  }
 })

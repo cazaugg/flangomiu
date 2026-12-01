@@ -17,13 +17,12 @@ Features
 
 Database and code (frontend and backend) in english
 
-- users: pople_id, write_access (bool)
+- people: name, description, picture, birthday, username, password_hash, role (admin/write/read — ohne Login-Felder = Person ohne Zugang)
 - events: title, kind, description, start_date_time, stop_date_time, cover_picture_id
 - pictures: name, path, thumb_path, description
 - picture_event: join (+ position für die Reihenfolge)
 - people_event: join
-- people: name, description, picture, birthday
-- pins: user_id, author, text, image_id
+- pins: person_id, author, text, image_id
 - tag: name
 - pin_tag: join
 - subject: name, description, position
@@ -95,7 +94,15 @@ uv run python seed_db.py        # Demo-Daten und Benutzer anlegen
 uv run python run.py            # http://localhost:5000
 ```
 
-Demo-Benutzer: `admin` / `flamingo` (Schreibzugriff) und `gast` / `flamingo` (nur Lesen).
+Demo-Benutzer: `admin` / `flamingo` (Admin, Person Lukas) und `gast` / `flamingo` (nur Lesen, Person Oma Rosa).
+
+Rollen: **Admin** verwaltet Zugänge und Rollen (auf der Personen-Seite), **Schreiben**
+darf alles erfassen und bearbeiten, **Lesen** sieht nur. Personen ohne Login-Felder
+haben keinen Zugang. Zugänge verwaltet ein Admin pro Person unter «Personen → 🔑».
+
+Personen mit Inhalten (Erlebnis-Beteiligung, Geburtstagsfotos, Pins) können nicht
+gelöscht werden — Vergangenes bleibt unverändert. Stattdessen den Zugang deaktivieren
+(🔑 → «Zugang deaktivieren»): kein Login mehr, Inhalte bleiben vollständig erhalten.
 
 Nach Änderungen an den Abhängigkeiten `uv add <paket>` bzw. `uv add --dev <paket>`
 verwenden (statt `pip install`); `uv sync` aktualisiert danach die Umgebung.

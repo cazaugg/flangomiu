@@ -3,16 +3,19 @@ from functools import wraps
 from flask import Blueprint, g, jsonify, request, session
 
 from ..extensions import db
-from ..models import User
+from ..models import MIN_PASSWORD_LENGTH, Person
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 
 def current_user():
-    user_id = session.get("user_id")
-    if not user_id:
+    person_id = session.get("user_id")
+    if not person_id:
         return None
-    return db.session.get(User, user_id)
+    person = db.session.get(Person, person_id)
+    if not person or not person.has_login:
+        return None
+    return person
 
 
 def login_required(fn):
@@ -33,8 +36,22 @@ def write_required(fn):
         user = current_user()
         if not user:
             return jsonify({"error": "authentication required"}), 401
-        if not user.write_access:
+        if user.role not in ("admin", "write"):
             return jsonify({"error": "write access required"}), 403
+        g.user = user
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def admin_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        user = current_user()
+        if not user:
+            return jsonify({"error": "authentication required"}), 401
+        if user.role != "admin":
+            return jsonify({"error": "admin access required"}), 403
         g.user = user
         return fn(*args, **kwargs)
 
@@ -46,11 +63,11 @@ def login():
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip()
     password = data.get("password") or ""
-    user = User.query.filter_by(username=username).first()
-    if not user or not user.check_password(password):
+    person = Person.query.filter_by(username=username).first()
+    if not person or not person.check_password(password):
         return jsonify({"error": "invalid credentials"}), 401
-    session["user_id"] = user.id
-    return jsonify({"user": user.to_dict()})
+    session["user_id"] = person.id
+    return jsonify({"user": person.to_account_dict()})
 
 
 @bp.post("/logout")
@@ -61,4 +78,25 @@ def logout():
 
 @bp.get("/me")
 def me():
-    return jsonify({"user": current_user().to_dict() if current_user() else None})
+    user = current_user()
+    return jsonify({"user": user.to_account_dict() if user else None})
+
+
+@bp.put("/password")
+def change_password():
+    """Self-service password change for the logged-in person."""
+    user = current_user()
+    if not user:
+        return jsonify({"error": "authentication required"}), 401
+    data = request.get_json(silent=True) or {}
+    current_password = data.get("current_password") or ""
+    new_password = data.get("new_password") or ""
+    if not user.check_password(current_password):
+        return jsonify({"error": "current password is incorrect"}), 403
+    if len(new_password) < MIN_PASSWORD_LENGTH:
+        return jsonify(
+            {"error": f"password must be at least {MIN_PASSWORD_LENGTH} characters"}
+        ), 400
+    user.set_password(new_password)
+    db.session.commit()
+    return jsonify({"ok": True})

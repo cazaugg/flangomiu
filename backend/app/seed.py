@@ -5,7 +5,7 @@ from flask import current_app
 
 from .extensions import db
 from .media import make_thumbnail
-from .models import Event, Knowledge, Person, Picture, Pin, Subject, Tag, User, picture_event
+from .models import Event, Knowledge, Person, Picture, Pin, Subject, Tag, picture_event
 
 
 def _make_picture(key, color, name, caption):
@@ -51,22 +51,30 @@ def _set_positions(event, pictures):
 
 
 def seed():
-    if User.query.first():
+    if Person.query.filter(Person.username.isnot(None)).first():
         print("Database already seeded.")
         return
 
-    admin = User(username="admin", write_access=True)
-    admin.set_password("flamingo")
-    viewer = User(username="gast", write_access=False)
-    viewer.set_password("flamingo")
-    db.session.add_all([admin, viewer])
-
+    lukas = Person(
+        name="Lukas",
+        description="Vater",
+        birthday=date(1983, 9, 3),
+        username="admin",
+        role="admin",
+    )
+    lukas.set_password("flamingo")
     anna = Person(name="Anna", description="Mutter", birthday=date(1985, 4, 12))
-    lukas = Person(name="Lukas", description="Vater", birthday=date(1983, 9, 3))
     mia = Person(name="Mia", description="Tochter", birthday=date(2015, 6, 21))
     noah = Person(name="Noah", description="Sohn", birthday=date(2018, 2, 14))
-    omi = Person(name="Oma Rosa", description="Grossmutter", birthday=date(1952, 11, 8))
-    db.session.add_all([anna, lukas, mia, noah, omi])
+    omi = Person(
+        name="Oma Rosa",
+        description="Grossmutter",
+        birthday=date(1952, 11, 8),
+        username="gast",
+        role="read",
+    )
+    omi.set_password("flamingo")
+    db.session.add_all([lukas, anna, mia, noah, omi])
     db.session.commit()
 
     # --- Demo photos -------------------------------------------------------
@@ -214,18 +222,18 @@ def seed():
     db.session.add_all(
         [
             Pin(
-                user_id=admin.id,
+                person_id=lukas.id,
                 author="Lukas",
                 text="Wo wir sind, ist vorne.",
                 tags=[tag_map["Zitat"], tag_map["Familie"]],
             ),
             Pin(
-                user_id=admin.id,
+                person_id=lukas.id,
                 text="Mia fährt seit heute ohne Stützräder durch den Hof!",
                 tags=[tag_map["Erinnerung"], tag_map["Mia"]],
             ),
             Pin(
-                user_id=admin.id,
+                person_id=lukas.id,
                 text="Kaffee, Kuchen und kein Termin.",
                 image_id=pin_photo.id,
                 tags=[tag_map["Alltag"], tag_map["lustig"]],
@@ -333,4 +341,4 @@ Das NAS sichert die Fotos jeden Sonntag auf die externe Platte.
 
     ensure_birthday_events(now.year)
 
-    print("Seeded demo data. Login: admin / flamingo (write) or gast / flamingo (read).")
+    print("Seeded demo data. Login: admin / flamingo (Admin) or gast / flamingo (read-only).")

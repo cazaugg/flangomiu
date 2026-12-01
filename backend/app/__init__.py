@@ -83,4 +83,8 @@ def create_app(config_object=Config):
 
         db.create_all()
 
+        from .schema import ensure_schema
+
+        ensure_schema(db)
+
     return app

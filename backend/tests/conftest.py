@@ -3,7 +3,7 @@ import pytest
 from app import create_app
 from app.config import Config
 from app.extensions import db
-from app.models import User
+from app.models import Person
 
 
 @pytest.fixture
@@ -15,11 +15,11 @@ def app(tmp_path):
 
     application = create_app(TestConfig)
     with application.app_context():
-        admin = User(username="admin", write_access=True)
+        admin = Person(name="Admin", username="admin", role="admin")
         admin.set_password("pw")
-        viewer = User(username="viewer", write_access=False)
+        viewer = Person(name="Viewer", username="viewer", role="read")
         viewer.set_password("pw")
-        editor = User(username="editor", write_access=True)
+        editor = Person(name="Editor", username="editor", role="write")
         editor.set_password("pw")
         db.session.add_all([admin, viewer, editor])
         db.session.commit()
