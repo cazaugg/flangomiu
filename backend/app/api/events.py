@@ -1,11 +1,12 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 
 from ..extensions import db
 from ..kinds import EVENT_KINDS, STORED_KINDS
 from ..media import allowed, delete_picture_files, store_picture
 from ..models import Event, Person, Picture, picture_event
 from ..parsing import parse_dt
-from .auth import write_required
+from ..privacy import can_view, visible_events
+from .auth import current_user, write_required
 
 bp = Blueprint("events", __name__, url_prefix="/api/events")
 
@@ -57,7 +58,7 @@ def _append_picture(event, picture, position):
 
 @bp.get("")
 def list_events():
-    query = Event.query
+    query = visible_events(Event.query, current_user())
     kinds = _resolve_kinds(request.args.get("kind"))
     if kinds is not None:
         query = query.filter(Event.kind.in_(kinds))
@@ -74,7 +75,7 @@ def list_events():
 @bp.get("/<int:event_id>")
 def get_event(event_id):
     event = db.session.get(Event, event_id)
-    if not event:
+    if not event or not can_view(event, current_user()):
         return jsonify({"error": "not found"}), 404
     return jsonify({"event": event.to_dict()})
 
@@ -96,7 +97,7 @@ def create_event():
 @write_required
 def update_event(event_id):
     event = db.session.get(Event, event_id)
-    if not event:
+    if not event or not can_view(event, g.user):
         return jsonify({"error": "not found"}), 404
     apply_payload(event, request.get_json(silent=True) or {})
     db.session.commit()
@@ -107,7 +108,7 @@ def update_event(event_id):
 @write_required
 def delete_event(event_id):
     event = db.session.get(Event, event_id)
-    if not event:
+    if not event or not can_view(event, g.user):
         return jsonify({"error": "not found"}), 404
     db.session.delete(event)
     db.session.commit()
@@ -118,7 +119,7 @@ def delete_event(event_id):
 @write_required
 def upload_event_pictures(event_id):
     event = db.session.get(Event, event_id)
-    if not event:
+    if not event or not can_view(event, g.user):
         return jsonify({"error": "not found"}), 404
 
     files = request.files.getlist("files")
@@ -148,7 +149,7 @@ def upload_event_pictures(event_id):
 def remove_event_picture(event_id, picture_id):
     event = db.session.get(Event, event_id)
     picture = db.session.get(Picture, picture_id)
-    if not event or not picture or picture not in event.pictures:
+    if not event or not can_view(event, g.user) or not picture or picture not in event.pictures:
         return jsonify({"error": "not found"}), 404
 
     event.pictures.remove(picture)
@@ -168,7 +169,7 @@ def remove_event_picture(event_id, picture_id):
 @write_required
 def reorder_event_pictures(event_id):
     event = db.session.get(Event, event_id)
-    if not event:
+    if not event or not can_view(event, g.user):
         return jsonify({"error": "not found"}), 404
     ids = (request.get_json(silent=True) or {}).get("picture_ids") or []
     for index, picture_id in enumerate(ids):

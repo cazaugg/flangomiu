@@ -110,6 +110,7 @@ const messages = {
     calendar: {
       title: 'Kalender',
       subtitle: 'Termine, Feste und Ausflüge zur Planung.',
+      newAppointment: 'Neuer Termin',
       today: 'Heute',
       month: 'Monat',
       agenda: 'Agenda',

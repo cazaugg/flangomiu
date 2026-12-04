@@ -79,8 +79,22 @@ def _drop_dead_pin_user_id(connection) -> None:
     print("schema: dropped legacy pin.user_id column")
 
 
+def _ensure_event_privacy(connection) -> None:
+    """Add the private-task columns to databases created before them."""
+    event_columns = _columns(connection, "event")
+    if "is_private" not in event_columns:
+        connection.execute(
+            text("ALTER TABLE event ADD COLUMN is_private BOOLEAN NOT NULL DEFAULT 0")
+        )
+    if "owner_id" not in event_columns:
+        connection.execute(text("ALTER TABLE event ADD COLUMN owner_id INTEGER REFERENCES person(id)"))
+
+
 def ensure_schema(db) -> None:
     with db.engine.begin() as connection:
+        # This migration is independent of the user/person merge below.
+        _ensure_event_privacy(connection)
+
         if "username" in _columns(connection, "person"):
             # Already migrated: only the dead column cleanup may be pending.
             _drop_dead_pin_user_id(connection)

@@ -153,6 +153,68 @@ def test_merges_legacy_user_table(tmp_path):
             assert pin_row[0] == admin_id[0]
 
 
+def test_adds_private_task_columns_to_legacy_events(tmp_path):
+    db_path = tmp_path / "legacy-events.db"
+    connection = sqlite3.connect(db_path)
+    connection.executescript(
+        """
+        CREATE TABLE person (
+            id INTEGER NOT NULL PRIMARY KEY,
+            name VARCHAR(255) NOT NULL,
+            description TEXT,
+            birthday DATE,
+            picture_id INTEGER,
+            username VARCHAR(80),
+            password_hash VARCHAR(255),
+            role VARCHAR(16)
+        );
+        CREATE TABLE event (
+            id INTEGER NOT NULL PRIMARY KEY,
+            title VARCHAR(255) NOT NULL,
+            kind VARCHAR(32) NOT NULL,
+            description TEXT,
+            location VARCHAR(255),
+            start_date_time DATETIME,
+            stop_date_time DATETIME,
+            all_day BOOLEAN,
+            cover_picture_id INTEGER,
+            created_at DATETIME,
+            updated_at DATETIME
+        );
+        """
+    )
+    connection.execute(
+        "INSERT INTO person (name, username, password_hash, role) VALUES ('Admin', 'admin', ?, 'admin')",
+        (generate_password_hash("pw"),),
+    )
+    connection.execute("INSERT INTO event (title, kind) VALUES ('Alt', 'task')")
+    connection.commit()
+    connection.close()
+
+    config = _config(db_path, tmp_path)
+    application = create_app(config)
+    client = application.test_client()
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "pw"}).status_code == 200
+
+    items = client.get("/api/tasks").get_json()["items"]
+    assert [(item["title"], item["private"]) for item in items] == [("Alt", False)]
+
+    with application.app_context():
+        from sqlalchemy import text
+
+        from app.extensions import db
+
+        with db.engine.connect() as conn:
+            columns = {row[1] for row in conn.execute(text("PRAGMA table_info(event)"))}
+            assert {"is_private", "owner_id"} <= columns
+
+    # A second start must stay a no-op.
+    application = create_app(config)
+    client = application.test_client()
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "pw"}).status_code == 200
+    assert len(client.get("/api/tasks").get_json()["items"]) == 1
+
+
 def test_migration_is_idempotent(tmp_path):
     # Without the FOREIGN KEY clause the cleanup uses plain DROP COLUMN.
     db_path = _legacy_database(tmp_path, pin_fk=False)

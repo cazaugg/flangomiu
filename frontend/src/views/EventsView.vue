@@ -10,6 +10,7 @@ import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BasePageHeader from '@/components/ui/BasePageHeader.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import type { EventPayload } from '@/api'
+import { defaultEventTimes } from '@/lib/date'
 import { EVENT_KINDS, KIND_META } from '@/lib/kinds'
 import { useAuthStore } from '@/stores/auth'
 import { useEventsStore } from '@/stores/events'
@@ -27,6 +28,12 @@ const LIST_KINDS: EventKind[] = [...EVENT_KINDS, 'appointment']
 const filter = ref<'all' | EventKind>('all')
 const formOpen = ref(false)
 const editing = ref<EventItem | null>(null)
+const defaults = ref({
+  kind: 'event' as const,
+  start: '',
+  stop: '',
+  people_ids: [] as number[],
+})
 
 const filterOptions = computed(() => [
   { value: 'all' as const, label: 'Alle' },
@@ -41,6 +48,11 @@ const visible = computed(() =>
 
 function openCreate() {
   editing.value = null
+  defaults.value = {
+    kind: 'event',
+    ...defaultEventTimes(),
+    people_ids: auth.user ? [auth.user.id] : [],
+  }
   formOpen.value = true
 }
 
@@ -114,6 +126,10 @@ async function remove(event: EventItem) {
       :initial="editing"
       :people="people.items"
       :title="editing ? t('events.edit') : t('events.new')"
+      :default-kind="defaults.kind"
+      :default-start="defaults.start"
+      :default-stop="defaults.stop"
+      :default-people-ids="defaults.people_ids"
       @close="formOpen = false"
       @submit="submit"
     />

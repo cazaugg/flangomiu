@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 
 import AgendaList from '@/components/calendar/AgendaList.vue'
 import CalendarMonth from '@/components/calendar/CalendarMonth.vue'
+import EventForm from '@/components/events/EventForm.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -13,12 +14,19 @@ import BaseIconButton from '@/components/ui/BaseIconButton.vue'
 import BasePageHeader from '@/components/ui/BasePageHeader.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
-import { calendarApi } from '@/api'
+import { calendarApi, type EventPayload } from '@/api'
+import { defaultEventTimes } from '@/lib/date'
 import { kindMeta } from '@/lib/kinds'
+import { useAuthStore } from '@/stores/auth'
+import { useEventsStore } from '@/stores/events'
+import { usePeopleStore } from '@/stores/people'
 import { useUiStore } from '@/stores/ui'
-import type { EventItem } from '@/types'
+import type { EventItem, StoredEventKind } from '@/types'
 
 const { t } = useI18n()
+const auth = useAuthStore()
+const events = useEventsStore()
+const people = usePeopleStore()
 const ui = useUiStore()
 
 const cursor = ref(startOfMonth(new Date()))
@@ -26,6 +34,13 @@ const mode = ref<'month' | 'agenda'>('month')
 const items = ref<EventItem[]>([])
 const loading = ref(false)
 const selectedDay = ref<string | null>(null)
+const formOpen = ref(false)
+const defaults = ref({
+  kind: 'appointment' as StoredEventKind,
+  start: '',
+  stop: '',
+  people_ids: [] as number[],
+})
 
 const modeOptions = [
   { value: 'month', label: t('calendar.month') },
@@ -56,6 +71,7 @@ watch(cursor, load)
 
 onMounted(() => {
   if (window.innerWidth < 768) mode.value = 'agenda'
+  if (!people.items.length) people.fetchAll()
   load()
 })
 
@@ -72,12 +88,33 @@ function goToday() {
 function selectItem(item: EventItem) {
   ui.notify(`${kindMeta(item.kind).label}: ${item.title}`)
 }
+
+function openCreate() {
+  defaults.value = {
+    kind: 'appointment',
+    ...defaultEventTimes(),
+    people_ids: auth.user ? [auth.user.id] : [],
+  }
+  formOpen.value = true
+}
+
+async function submit(payload: EventPayload) {
+  try {
+    await events.create(payload)
+    ui.success('Termin hinzugefügt.')
+    formOpen.value = false
+    await load()
+  } catch (error) {
+    ui.error((error as Error).message)
+  }
+}
 </script>
 
 <template>
   <div class="space-y-6">
     <BasePageHeader :title="t('calendar.title')" :subtitle="t('calendar.subtitle')">
       <SegmentedControl v-model="mode" :options="modeOptions" />
+      <BaseButton v-if="auth.isWriter" @click="openCreate">＋ {{ t('calendar.newAppointment') }}</BaseButton>
     </BasePageHeader>
 
     <BaseCard>
@@ -118,5 +155,18 @@ function selectItem(item: EventItem) {
       <AgendaList v-if="agendaItems.length" :items="agendaItems" @select-item="selectItem" />
       <p v-else class="text-sm text-stone-400">{{ t('calendar.empty') }}</p>
     </BaseCard>
+
+    <EventForm
+      :open="formOpen"
+      :initial="null"
+      :people="people.items"
+      :title="t('calendar.newAppointment')"
+      :default-kind="defaults.kind"
+      :default-start="defaults.start"
+      :default-stop="defaults.stop"
+      :default-people-ids="defaults.people_ids"
+      @close="formOpen = false"
+      @submit="submit"
+    />
   </div>
 </template>

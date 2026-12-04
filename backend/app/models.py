@@ -107,6 +107,9 @@ class Event(db.Model):
     stop_date_time = db.Column(db.DateTime, nullable=True)
     all_day = db.Column(db.Boolean, default=False)
     cover_picture_id = db.Column(db.Integer, db.ForeignKey("picture.id"), nullable=True)
+    # Private tasks are visible only to their owner (the author).
+    is_private = db.Column(db.Boolean, default=False, nullable=False)
+    owner_id = db.Column(db.Integer, db.ForeignKey("person.id"), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
 
@@ -136,6 +139,7 @@ class Event(db.Model):
             "stop": self.stop_date_time.isoformat() if self.stop_date_time else None,
             "all_day": bool(self.all_day),
             "is_done": self.is_done,
+            "private": bool(self.is_private),
             "cover": self.cover.to_dict() if self.cover else None,
             "picture_count": len(pictures),
             "people": [p.to_dict() for p in self.people],

@@ -5,6 +5,14 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// `npm run dev` in the repo root exports these so the proxy follows whichever
+// API port the dev orchestrator picked. Direct `npm run dev` in frontend/ keeps
+// the usual localhost:5000 default.
+const apiTarget =
+  process.env.FLANGOMIU_API_URL ??
+  `http://127.0.0.1:${process.env.FLANGOMIU_API_PORT ?? 5000}`
+const webPort = Number(process.env.FLANGOMIU_WEB_PORT ?? 5173)
+
 export default defineConfig({
   plugins: [
     vue(),
@@ -65,9 +73,9 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: webPort,
     proxy: {
-      '/api': 'http://localhost:5000',
+      '/api': apiTarget,
     },
   },
 })

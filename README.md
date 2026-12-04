@@ -68,19 +68,29 @@ Aus dem Repo-Root stehen Kurzbefehle bereit (npm leitet sie ins `frontend/` bzw.
 `backend/` weiter):
 
 ```bash
-npm run backend    # Flask-API auf http://localhost:5000
-npm run dev        # Vite-Dev-Server auf http://localhost:5173
+npm run dev        # Flask + Vite zusammen, freie Ports ab 5000 / 5173
+npm run backend    # nur Flask-API (Port 5000 oder PORT=…)
 npm run seed       # Datenbank zurücksetzen und Demo-Daten anlegen
 npm run build      # Produktions-Build des Frontends
 npm run typecheck  # TypeScript prüfen
 npm run test       # Backend-Tests (uv run pytest)
 ```
 
+`npm run dev` startet beide Prozesse, sucht sich freie Ports und proxied `/api`
+automatisch auf den tatsächlich gewählten API-Port. Die benutzten URLs werden
+beim Start ausgegeben. Mit `--api` bzw. `--web` lässt sich nur ein Prozess
+starten, mit `--api-port N` / `--web-port N` ein Wunschport angeben:
+
+```bash
+npm run dev -- --api-port 5001 --web-port 5180
+npm run dev -- --api       # oder kurz: npm run dev:api
+npm run dev -- --web       # oder kurz: npm run dev:web
+```
+
 Voraussetzung für die Backend-Befehle: [uv](https://docs.astral.sh/uv/) ist
 installiert (`pacman -S uv`); die virtuelle Umgebung wird automatisch verwaltet.
-
-Backend und Frontend laufen als zwei Prozesse — also `npm run backend` in einem
-Terminal und `npm run dev` in einem zweiten starten.
+Fehlende Abhängigkeiten werden beim ersten `npm run dev` installiert (`uv sync`
+bzw. `npm install`).
 
 ### Backend (Flask + SQLite)
 
@@ -119,11 +129,11 @@ uv run pytest
 ```bash
 cd frontend
 npm install
-npm run dev        # http://localhost:5173, /api wird auf :5000 geproxied
+npm run dev        # http://localhost:5173, /api wird auf 127.0.0.1:5000 geproxied
 ```
 
-Alternativ aus dem Repo-Root: `npm run dev` (setzt `frontend/node_modules` voraus,
-also einmalig `npm install --prefix frontend`).
+Alternativ aus dem Repo-Root: `npm run dev` startet Backend und Frontend
+zusammen und wählt freie Ports.
 
 Weitere Skripte: `npm run build`, `npm run typecheck`, `npm run preview`.
 

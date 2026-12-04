@@ -45,6 +45,7 @@ export interface EventItem {
   stop: string | null
   all_day: boolean
   is_done: boolean
+  private: boolean
   cover: Picture | null
   picture_count: number
   people: Person[]

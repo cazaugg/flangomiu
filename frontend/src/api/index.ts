@@ -30,6 +30,7 @@ export interface EventPayload {
   start?: string | null
   stop?: string | null
   all_day?: boolean
+  private?: boolean
   cover_picture_id?: number | null
   people_ids?: number[]
   picture_ids?: number[]

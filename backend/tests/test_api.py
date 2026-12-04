@@ -49,6 +49,44 @@ def test_task_completion_is_derived_from_time(client):
     assert [item["title"] for item in open_items] == ["Neu"]
 
 
+def test_private_tasks_are_visible_only_to_their_author(client):
+    login(client, "admin")
+    private = client.post("/api/tasks", json={"title": "Geheim", "private": True}).get_json()["task"]
+    public = client.post("/api/tasks", json={"title": "Gemeinsam", "private": False}).get_json()["task"]
+    assert private["private"] is True
+    assert public["private"] is False
+
+    # The author sees both; the read-only role and other writers do not see
+    # the private one.
+    titles = {item["title"] for item in client.get("/api/tasks").get_json()["items"]}
+    assert titles == {"Geheim", "Gemeinsam"}
+
+    for username in ("editor", "viewer"):
+        login(client, username)
+        titles = {item["title"] for item in client.get("/api/tasks").get_json()["items"]}
+        assert "Geheim" not in titles
+        assert "Gemeinsam" in titles
+
+        # Private tasks are also hidden from the generic event endpoints.
+        event_titles = {item["title"] for item in client.get("/api/events").get_json()["items"]}
+        assert "Geheim" not in event_titles
+        assert client.get(f"/api/events/{private['id']}").status_code == 404
+        assert client.put(f"/api/events/{private['id']}", json={"title": "X"}).status_code in (403, 404)
+        assert client.delete(f"/api/events/{private['id']}").status_code in (403, 404)
+
+    login(client, "editor")
+    assert client.put(f"/api/tasks/{private['id']}", json={"title": "X"}).status_code == 404
+    assert client.delete(f"/api/tasks/{private['id']}").status_code == 404
+
+    # Its author can still change it, including making it public.
+    login(client, "admin")
+    updated = client.put(f"/api/tasks/{private['id']}", json={"private": False}).get_json()["task"]
+    assert updated["private"] is False
+    login(client, "editor")
+    titles = {item["title"] for item in client.get("/api/tasks").get_json()["items"]}
+    assert "Geheim" in titles
+
+
 def test_diary_generates_real_birthday_events(client):
     login(client)
     client.post("/api/people", json={"name": "Mia", "birthday": "2015-06-21"})

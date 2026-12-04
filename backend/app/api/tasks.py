@@ -1,19 +1,24 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 
 from ..extensions import db
 from ..models import Event
-from .auth import write_required
+from ..privacy import can_view, visible_events
+from .auth import current_user, write_required
 from .events import apply_payload
 
 bp = Blueprint("tasks", __name__, url_prefix="/api/tasks")
 
 
 def _tasks():
-    return (
-        Event.query.filter_by(kind="task")
-        .order_by(Event.stop_date_time.is_(None), Event.stop_date_time)
-        .all()
-    )
+    query = visible_events(Event.query.filter_by(kind="task"), current_user())
+    return query.order_by(Event.stop_date_time.is_(None), Event.stop_date_time).all()
+
+
+def _find_task(task_id):
+    task = db.session.get(Event, task_id)
+    if not task or task.kind != "task" or not can_view(task, g.user):
+        return None
+    return task
 
 
 @bp.get("")
@@ -36,6 +41,9 @@ def create_task():
     task = Event(kind="task")
     apply_payload(task, data)
     task.kind = "task"
+    private = bool(data.get("private"))
+    task.is_private = private
+    task.owner_id = g.user.id if private else None
     db.session.add(task)
     db.session.commit()
     return jsonify({"task": task.to_dict()}), 201
@@ -44,11 +52,21 @@ def create_task():
 @bp.put("/<int:task_id>")
 @write_required
 def update_task(task_id):
-    task = db.session.get(Event, task_id)
-    if not task or task.kind != "task":
+    task = _find_task(task_id)
+    if not task:
         return jsonify({"error": "not found"}), 404
-    apply_payload(task, request.get_json(silent=True) or {})
+    data = request.get_json(silent=True) or {}
+    apply_payload(task, data)
     task.kind = "task"
+    if "private" in data:
+        private = bool(data.get("private"))
+        if private:
+            # Whoever turns a public task private becomes its author.
+            if not task.is_private or task.owner_id is None:
+                task.owner_id = g.user.id
+        else:
+            task.owner_id = None
+        task.is_private = private
     db.session.commit()
     return jsonify({"task": task.to_dict()})
 
@@ -56,8 +74,8 @@ def update_task(task_id):
 @bp.delete("/<int:task_id>")
 @write_required
 def delete_task(task_id):
-    task = db.session.get(Event, task_id)
-    if not task or task.kind != "task":
+    task = _find_task(task_id)
+    if not task:
         return jsonify({"error": "not found"}), 404
     db.session.delete(task)
     db.session.commit()

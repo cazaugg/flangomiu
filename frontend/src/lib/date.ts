@@ -56,6 +56,16 @@ export function toDateInput(value: string | null | undefined): string {
   return date ? format(date, 'yyyy-MM-dd') : ''
 }
 
+/** Default start/end for a new event: now and one hour later, in
+ * <input type="datetime-local"> format. */
+export function defaultEventTimes(): { start: string; stop: string } {
+  const now = new Date()
+  return {
+    start: format(now, "yyyy-MM-dd'T'HH:mm"),
+    stop: format(new Date(now.getTime() + 60 * 60 * 1000), "yyyy-MM-dd'T'HH:mm"),
+  }
+}
+
 export function monthKey(date: Date): string {
   return format(date, 'yyyy-MM')
 }

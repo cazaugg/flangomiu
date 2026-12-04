@@ -19,6 +19,12 @@ const props = defineProps<{
   people: Person[]
   title: string
   submitLabel?: string
+  /** Defaults used when creating (no `initial`); values already in
+   * `<input type="datetime-local">` format. */
+  defaultKind?: StoredEventKind
+  defaultStart?: string
+  defaultStop?: string
+  defaultPeopleIds?: number[]
 }>()
 
 const emit = defineEmits<{ close: []; submit: [EventPayload] }>()
@@ -45,13 +51,13 @@ function reset() {
   form.kind =
     event?.kind === 'event' || event?.kind === 'appointment' || event?.kind === 'task'
       ? event.kind
-      : 'event'
+      : props.defaultKind ?? 'event'
   form.description = event?.description ?? ''
   form.location = event?.location ?? ''
-  form.start = toLocalInput(event?.start)
-  form.stop = toLocalInput(event?.stop)
+  form.start = event ? toLocalInput(event.start) : props.defaultStart ?? ''
+  form.stop = event ? toLocalInput(event.stop) : props.defaultStop ?? ''
   form.all_day = event?.all_day ?? false
-  form.people_ids = event?.people.map((person) => person.id) ?? []
+  form.people_ids = event?.people.map((person) => person.id) ?? props.defaultPeopleIds ?? []
 }
 
 watch(() => [props.open, props.initial], reset, { immediate: true })

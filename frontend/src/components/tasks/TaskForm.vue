@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseChip from '@/components/ui/BaseChip.vue'
@@ -7,6 +7,7 @@ import BaseField from '@/components/ui/BaseField.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
+import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import type { EventPayload } from '@/api'
 import { toLocalInput } from '@/lib/date'
 import type { EventItem, Person } from '@/types'
@@ -21,7 +22,26 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; submit: [EventPayload] }>()
 
-const form = reactive({ title: '', description: '', start: '', stop: '', people_ids: [] as number[] })
+const form = reactive({
+  title: '',
+  description: '',
+  start: '',
+  stop: '',
+  private: false,
+  people_ids: [] as number[],
+})
+
+const visibilityOptions = [
+  { value: 'public', label: 'Öffentlich' },
+  { value: 'private', label: 'Privat' },
+]
+
+const visibility = computed({
+  get: () => (form.private ? 'private' : 'public'),
+  set: (value: string) => {
+    form.private = value === 'private'
+  },
+})
 
 watch(
   () => [props.open, props.initial],
@@ -30,6 +50,7 @@ watch(
     form.description = props.initial?.description ?? ''
     form.start = toLocalInput(props.initial?.start)
     form.stop = toLocalInput(props.initial?.stop)
+    form.private = props.initial?.private ?? false
     form.people_ids = props.initial?.people.map((person) => person.id) ?? []
   },
   { immediate: true },
@@ -48,6 +69,7 @@ function submit() {
     description: form.description,
     start: form.start || null,
     stop: form.stop || null,
+    private: form.private,
     people_ids: form.people_ids,
   })
 }
@@ -58,6 +80,9 @@ function submit() {
     <form class="space-y-4" @submit.prevent="submit">
       <BaseField label="Aufgabe">
         <BaseInput v-model="form.title" placeholder="z. B. Reifen wechseln" />
+      </BaseField>
+      <BaseField label="Sichtbarkeit" hint="Private Aufgaben siehst nur du.">
+        <SegmentedControl v-model="visibility" :options="visibilityOptions" />
       </BaseField>
       <div class="grid grid-cols-2 gap-3">
         <BaseField label="Von">

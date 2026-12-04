@@ -25,9 +25,12 @@ const accent = '#A8432F'
       {{ task.is_done ? '✓' : '•' }}
     </span>
     <div class="min-w-0 flex-1">
-      <p class="truncate text-sm font-medium" :class="task.is_done ? 'text-stone-400 line-through' : 'text-stone-900'">
-        {{ task.title }}
-      </p>
+      <div class="flex items-center gap-1.5">
+        <p class="truncate text-sm font-medium" :class="task.is_done ? 'text-stone-400 line-through' : 'text-stone-900'">
+          {{ task.title }}
+        </p>
+        <span v-if="task.private" class="shrink-0 text-xs" title="Privat" aria-label="Privat">🔒</span>
+      </div>
       <p v-if="task.stop" class="text-xs text-stone-400">
         {{ task.is_done ? 'Erledigt' : 'Fällig' }} · {{ formatDateTime(task.stop) }}
       </p>
