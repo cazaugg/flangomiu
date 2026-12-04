@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseChip from '@/components/ui/BaseChip.vue'
@@ -8,6 +8,7 @@ import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
+import DateTimeInput from '@/components/ui/DateTimeInput.vue'
 import type { EventPayload } from '@/api'
 import { toLocalInput } from '@/lib/date'
 import { EVENT_KINDS, KIND_META } from '@/lib/kinds'
@@ -45,8 +46,11 @@ const form = reactive({
   people_ids: [] as number[],
 })
 
+const endFollowsStart = ref(false)
+
 function reset() {
   const event = props.initial
+  endFollowsStart.value = false
   form.title = event?.title ?? ''
   form.kind =
     event?.kind === 'event' || event?.kind === 'appointment' || event?.kind === 'task'
@@ -61,6 +65,21 @@ function reset() {
 }
 
 watch(() => [props.open, props.initial], reset, { immediate: true })
+
+function updateStart(value: string) {
+  form.start = value
+  // Mirror the start into the end until the user edits the end themselves,
+  // and never leave an end before the start while the start is changing.
+  if (value && (!form.stop || endFollowsStart.value || form.stop < value)) {
+    form.stop = value
+    endFollowsStart.value = true
+  }
+}
+
+function updateStop(value: string) {
+  form.stop = value
+  endFollowsStart.value = false
+}
 
 function togglePerson(id: number) {
   form.people_ids = form.people_ids.includes(id)
@@ -96,10 +115,10 @@ function submit() {
 
       <div class="grid grid-cols-2 gap-3">
         <BaseField label="Beginn">
-          <BaseInput v-model="form.start" type="datetime-local" />
+          <DateTimeInput :model-value="form.start" @update:model-value="updateStart" />
         </BaseField>
         <BaseField label="Ende">
-          <BaseInput v-model="form.stop" type="datetime-local" />
+          <DateTimeInput :model-value="form.stop" @update:model-value="updateStop" />
         </BaseField>
       </div>
 

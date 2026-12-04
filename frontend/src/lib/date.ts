@@ -44,7 +44,7 @@ export function birthdayLabel(birthday: string | null): string {
   return `${format(date, 'd. MMMM yyyy', { locale: de })} · ${age} Jahre`
 }
 
-/** Convert an ISO/datetime string to a value usable by <input type="datetime-local">. */
+/** Convert an ISO/datetime string to the local `yyyy-MM-ddTHH:mm` input format. */
 export function toLocalInput(value: string | null | undefined): string {
   const date = toDate(value)
   return date ? format(date, "yyyy-MM-dd'T'HH:mm") : ''
@@ -56,8 +56,8 @@ export function toDateInput(value: string | null | undefined): string {
   return date ? format(date, 'yyyy-MM-dd') : ''
 }
 
-/** Default start/end for a new event: now and one hour later, in
- * <input type="datetime-local"> format. */
+/** Default start/end for a new event: now and one hour later, in the local
+ * `yyyy-MM-ddTHH:mm` input format. */
 export function defaultEventTimes(): { start: string; stop: string } {
   const now = new Date()
   return {

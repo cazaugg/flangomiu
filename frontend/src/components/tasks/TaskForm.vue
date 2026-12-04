@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseChip from '@/components/ui/BaseChip.vue'
@@ -7,6 +7,7 @@ import BaseField from '@/components/ui/BaseField.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
+import DateTimeInput from '@/components/ui/DateTimeInput.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import type { EventPayload } from '@/api'
 import { toLocalInput } from '@/lib/date'
@@ -43,9 +44,12 @@ const visibility = computed({
   },
 })
 
+const endFollowsStart = ref(false)
+
 watch(
   () => [props.open, props.initial],
   () => {
+    endFollowsStart.value = false
     form.title = props.initial?.title ?? ''
     form.description = props.initial?.description ?? ''
     form.start = toLocalInput(props.initial?.start)
@@ -55,6 +59,21 @@ watch(
   },
   { immediate: true },
 )
+
+function updateStart(value: string) {
+  form.start = value
+  // Mirror the start into the end until the user edits the end themselves,
+  // and never leave an end before the start while the start is changing.
+  if (value && (!form.stop || endFollowsStart.value || form.stop < value)) {
+    form.stop = value
+    endFollowsStart.value = true
+  }
+}
+
+function updateStop(value: string) {
+  form.stop = value
+  endFollowsStart.value = false
+}
 
 function togglePerson(id: number) {
   form.people_ids = form.people_ids.includes(id)
@@ -86,10 +105,10 @@ function submit() {
       </BaseField>
       <div class="grid grid-cols-2 gap-3">
         <BaseField label="Von">
-          <BaseInput v-model="form.start" type="datetime-local" />
+          <DateTimeInput :model-value="form.start" @update:model-value="updateStart" />
         </BaseField>
         <BaseField label="Bis" hint="Danach gilt sie als erledigt.">
-          <BaseInput v-model="form.stop" type="datetime-local" />
+          <DateTimeInput :model-value="form.stop" @update:model-value="updateStop" />
         </BaseField>
       </div>
       <BaseField label="Notiz">
