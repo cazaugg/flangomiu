@@ -1,4 +1,4 @@
-# Flagomiu
+# Flangomiu
 
 Familentagebuch und Planung. Frontend auf Deutsch
 
@@ -144,7 +144,7 @@ Weitere Skripte: `npm run build`, `npm run typecheck`, `npm run preview`.
 
 Die App läuft als **ein** Container: Gunicorn liefert die Flask-API unter `/api`
 und das gebaute Vue-Frontend (inkl. PWA) aus. Alle veränderlichen Daten liegen
-in `/data/flagomiu` (SQLite-Datenbank und Uploads), das ist der einzige Pfad, der
+in `/data/Flangomiu` (SQLite-Datenbank und Uploads), das ist der einzige Pfad, der
 gesichert werden muss.
 
 ### Voraussetzungen auf dem Host
@@ -153,8 +153,8 @@ Der Container läuft als UID/GID `10001`. Bei einem Bind-Mount müssen die
 Rechte vor dem ersten Deploy gesetzt werden:
 
 ```bash
-sudo mkdir -p /data/flagomiu
-sudo chown -R 10001:10001 /data/flagomiu
+sudo mkdir -p /data/Flangomiu
+sudo chown -R 10001:10001 /data/Flangomiu
 ```
 
 ### Coolify
@@ -163,13 +163,13 @@ sudo chown -R 10001:10001 /data/flagomiu
 2. Build Pack **Dockerfile**, Base Directory `/`, Dockerfile `/Dockerfile`.
 3. Port `8000`, Domain mit HTTPS (Let's Encrypt) verbinden.
 4. Healthcheck-Pfad: `/api/health`.
-5. Persistent Storage als **Bind Mount**: `/data/flagomiu` → `/data/flagomiu`.
+5. Persistent Storage als **Bind Mount**: `/data/Flangomiu` → `/data/Flangomiu`.
 6. Umgebungsvariablen setzen (siehe `.env.example`):
    - `SECRET_KEY` — Pflicht, z. B. `python -c 'import secrets; print(secrets.token_hex(32))'`
    - `ADMIN_USERNAME` / `ADMIN_PASSWORD_FILE` — legt beim ersten Start den
      Schreib-Account an (idempotent, überschreibt nichts). Passwort als Datei,
      nicht als Env-Var (`docker inspect` wäre sonst lesbar):
-     `printf 'geheim' > /data/flagomiu/admin_password.txt` — nach dem ersten
+     `printf 'geheim' > /data/Flangomiu/admin_password.txt` — nach dem ersten
      Start kann die Datei gelöscht werden.
    - optional `GUEST_USERNAME` / `GUEST_PASSWORD_FILE` für einen Lese-Account
    - `SESSION_COOKIE_SECURE=true` (Standard, wenn `APP_ENV=production`)
@@ -189,19 +189,19 @@ docker compose up --build
 ```
 
 `SECRET_KEY` vorher in `.env` setzen; das Admin-Passwort einmalig unter
-`/data/flagomiu/admin_password.txt` ablegen (siehe `.env.example`) — die
+`/data/Flangomiu/admin_password.txt` ablegen (siehe `.env.example`) — die
 Datei kann nach dem ersten Start gelöscht werden.
 
 ### Backup
 
-Zu sichern ist ausschließlich `/data/flagomiu`:
+Zu sichern ist ausschließlich `/data/Flangomiu`:
 
 ```bash
 # Konsistenter SQLite-Snapshot (funktioniert auch mit WAL)
-sqlite3 /data/flagomiu/flagomiu.db \
-  ".backup '/backup/flagomiu-$(date +%F).db'"
+sqlite3 /data/Flangomiu/Flangomiu.db \
+  ".backup '/backup/Flangomiu-$(date +%F).db'"
 # Bilder
-rsync -a /data/flagomiu/uploads/ /backup/uploads/
+rsync -a /data/Flangomiu/uploads/ /backup/uploads/
 ```
 
 Coolifys eingebaute Datenbank-Backups greifen bei SQLite nicht — dafür einen
@@ -214,7 +214,7 @@ zusätzlich extern (z. B. restic) sichern.
 
 ## PWA
 
-Flagomiu ist eine installierbare PWA: „Zum Startbildschirm hinzufügen" bzw.
+Flangomiu ist eine installierbare PWA: „Zum Startbildschirm hinzufügen" bzw.
 „Installieren" im Browser ergibt eine eigenständige App. Der Service Worker
 (`vite-plugin-pwa`, `autoUpdate`) cached die App-Shell; zusätzlich bleiben
 bereits angesehene Bilder offline verfügbar (`CacheFirst`, begrenzt auf 200

@@ -3,7 +3,7 @@ import { createI18n } from 'vue-i18n'
 const messages = {
   de: {
     app: {
-      name: 'Flagomiu',
+      name: 'Flangomiu',
       tagline: 'Familientagebuch & Planung',
     },
     nav: {

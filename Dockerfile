@@ -15,7 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_PYTHON_DOWNLOADS=0 \
-    DATA_DIR=/data/flagomiu \
+    DATA_DIR=/data/Flangomiu \
     TZ=Europe/Zurich \
     APP_ENV=production
 
@@ -27,7 +27,7 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     groupadd --gid 10001 app; \
     useradd --uid 10001 --gid 10001 --home-dir /app --shell /usr/sbin/nologin app; \
-    mkdir -p /app/backend /app/frontend /data/flagomiu/uploads; \
+    mkdir -p /app/backend /app/frontend /data/Flangomiu/uploads; \
     chown -R 10001:10001 /app /data
 
 WORKDIR /app/backend

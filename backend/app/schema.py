@@ -1,6 +1,6 @@
 """Merge the legacy `user` table into `person`.
 
-Flagomiu does not use Alembic: tables are created with db.create_all(),
+Flangomiu does not use Alembic: tables are created with db.create_all(),
 which never alters existing tables. Databases created before accounts
 lived on the person table still have a separate `user` table. This
 module migrates such a database once, on startup, in a single

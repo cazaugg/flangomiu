@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: flagomiu:latest
+    image: Flangomiu:latest
     restart: unless-stopped
     ports:
       - "8100:8100"
@@ -11,19 +11,19 @@ services:
       APP_ENV: production
       SECRET_KEY: ${SECRET_KEY:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
-      DATA_DIR: /data/flagomiu
+      DATA_DIR: /data/Flangomiu
       TZ: ${TZ:-Europe/Zurich}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       # Passwords live in files on the mounted volume, not in the env:
       # 'docker inspect' would show env values in plain text.
-      ADMIN_PASSWORD_FILE: ${ADMIN_PASSWORD_FILE:-/data/flagomiu/admin_password.txt}
+      ADMIN_PASSWORD_FILE: ${ADMIN_PASSWORD_FILE:-/data/Flangomiu/admin_password.txt}
       GUEST_USERNAME: ${GUEST_USERNAME:-}
-      GUEST_PASSWORD_FILE: ${GUEST_PASSWORD_FILE:-/data/flagomiu/guest_password.txt}
+      GUEST_PASSWORD_FILE: ${GUEST_PASSWORD_FILE:-/data/Flangomiu/guest_password.txt}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-32}
     volumes:
       # Host path holding the SQLite database and all uploaded pictures.
-      # Must be writable by uid/gid 10001: sudo chown -R 10001:10001 /data/flagomiu
-      - /data/flagomiu:/data/flagomiu
+      # Must be writable by uid/gid 10001: sudo chown -R 10001:10001 /data/Flangomiu
+      - /data/Flangomiu:/data/Flangomiu
     healthcheck:
       test:
         - CMD

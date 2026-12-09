@@ -45,7 +45,7 @@ class Config:
 
     SECRET_KEY = _secret_key()
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL") or (
-        "sqlite:///" + os.path.join(DATA_DIR, "flagomiu.db")
+        "sqlite:///" + os.path.join(DATA_DIR, "Flangomiu.db")
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 

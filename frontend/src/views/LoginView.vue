@@ -53,7 +53,7 @@ async function submit() {
     >
       <div class="text-4xl">🦩</div>
       <div>
-        <h1 class="font-display text-5xl font-semibold leading-tight">Flagomiu</h1>
+        <h1 class="font-display text-5xl font-semibold leading-tight">Flangomiu</h1>
         <p class="mt-3 max-w-sm text-lg text-white/85">
           Das Familientagebuch für gemeinsame Erlebnisse, Geburtstage und alles, was noch ansteht.
         </p>
@@ -69,7 +69,7 @@ async function submit() {
           >
             🦩
           </span>
-          <span class="font-display text-2xl font-semibold text-clay-700">Flagomiu</span>
+          <span class="font-display text-2xl font-semibold text-clay-700">Flangomiu</span>
         </div>
 
         <div>

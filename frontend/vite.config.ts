@@ -31,7 +31,7 @@ export default defineConfig({
             urlPattern: /\/api\/pictures\/\d+\/(file|thumb)$/,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'flagomiu-pictures',
+              cacheName: 'Flangomiu-pictures',
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
@@ -39,8 +39,8 @@ export default defineConfig({
         ],
       },
       manifest: {
-        name: 'Flagomiu — Familientagebuch',
-        short_name: 'Flagomiu',
+        name: 'Flangomiu — Familientagebuch',
+        short_name: 'Flangomiu',
         description: 'Familientagebuch und Planung',
         lang: 'de',
         id: '/',

@@ -62,7 +62,7 @@ async function signOut() {
           🦩
         </span>
         <span>
-          <span class="block font-display text-xl font-semibold text-clay-700">Flagomiu</span>
+          <span class="block font-display text-xl font-semibold text-clay-700">Flangomiu</span>
           <span class="block text-xs text-stone-400">{{ t('app.tagline') }}</span>
         </span>
       </RouterLink>
@@ -111,7 +111,7 @@ async function signOut() {
         >
           🦩
         </span>
-        <span class="font-display text-lg font-semibold text-clay-700">Flagomiu</span>
+        <span class="font-display text-lg font-semibold text-clay-700">Flangomiu</span>
       </RouterLink>
       <div class="flex items-center gap-1">
         <BaseIconButton :label="t('auth.changePassword')" @click="passwordOpen = true"
