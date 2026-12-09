@@ -27,11 +27,9 @@ def test_read_secret_refuses_plain_env_in_production(monkeypatch):
         raise AssertionError("expected SystemExit in production")
 
 
-def test_read_secret_missing_file_fails_loudly(tmp_path, monkeypatch):
+def test_read_secret_missing_file_is_skipped(tmp_path, monkeypatch, capsys):
+    # The README says the file can be deleted after the first start; a
+    # missing file means "no password to apply", not a startup failure.
     monkeypatch.setenv("ADMIN_PASSWORD_FILE", str(tmp_path / "missing.txt"))
-    try:
-        bootstrap._read_secret("ADMIN_PASSWORD")
-    except SystemExit as error:
-        assert "cannot read ADMIN_PASSWORD_FILE" in str(error)
-    else:
-        raise AssertionError("expected SystemExit for missing file")
+    assert bootstrap._read_secret("ADMIN_PASSWORD") == ""
+    assert "not found, skipping ADMIN_PASSWORD" in capsys.readouterr().err

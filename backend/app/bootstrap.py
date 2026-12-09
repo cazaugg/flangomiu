@@ -35,12 +35,24 @@ def _read_secret(name: str) -> str:
 
     The file variant wins: its content never shows up in `docker inspect`
     or /proc. In production the plain env var is refused outright.
+
+    A missing file is not an error: the file may be deleted after the first
+    start (see README), or an optional account (guest) may never have had
+    one. Bootstrap is idempotent and never modifies existing accounts, so
+    there is simply no password to apply. Other read errors (e.g. missing
+    permissions) still abort loudly.
     """
     file_path = _env(f"{name}_FILE")
     if file_path:
         try:
             with open(file_path, encoding="utf-8") as fh:
                 return fh.read().strip()
+        except FileNotFoundError:
+            print(
+                f"bootstrap: {name}_FILE {file_path!r} not found, skipping {name}",
+                file=sys.stderr,
+            )
+            return ""
         except OSError as error:
             raise SystemExit(
                 f"bootstrap: cannot read {name}_FILE {file_path!r}: {error}"
