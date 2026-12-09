@@ -2,9 +2,10 @@ from datetime import date, datetime
 
 from flask import Blueprint, jsonify, request
 
-from ..birthdays import ensure_birthday_events
+from ..birthdays import MAX_YEAR, MIN_YEAR, ensure_birthday_events
 from ..kinds import EVENT_KINDS
 from ..models import Event, Person
+from .auth import login_required
 
 bp = Blueprint("calendar", __name__, url_prefix="/api/calendar")
 
@@ -21,13 +22,17 @@ def parse_date(value):
 
 
 @bp.get("")
+@login_required
 def calendar():
     start = parse_date(request.args.get("start"))
     end = parse_date(request.args.get("end"))
     if not start or not end:
         return jsonify({"error": "start and end dates are required"}), 400
 
-    for year in range(start.year, end.year + 1):
+    # Birthday materialization is capped: a request spanning thousands of
+    # years must not write an event per person per year. Years outside
+    # [MIN_YEAR, MAX_YEAR] are skipped; the query below only reads.
+    for year in range(max(start.year, MIN_YEAR), min(end.year, MAX_YEAR) + 1):
         ensure_birthday_events(year)
 
     start_dt = datetime.combine(start, datetime.min.time())

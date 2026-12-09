@@ -4,12 +4,13 @@ from .. import IMMUTABLE
 from ..extensions import db
 from ..media import allowed, delete_picture_files, store_picture
 from ..models import Picture
-from .auth import write_required
+from .auth import login_required, write_required
 
 bp = Blueprint("pictures", __name__, url_prefix="/api/pictures")
 
 
 @bp.get("")
+@login_required
 def list_pictures():
     pictures = Picture.query.order_by(Picture.id.desc()).all()
     return jsonify({"items": [p.to_dict() for p in pictures]})
@@ -24,6 +25,7 @@ def _send(relative_path):
 
 
 @bp.get("/<int:picture_id>/file")
+@login_required
 def file(picture_id):
     picture = db.session.get(Picture, picture_id)
     if not picture:
@@ -32,6 +34,7 @@ def file(picture_id):
 
 
 @bp.get("/<int:picture_id>/thumb")
+@login_required
 def thumb(picture_id):
     picture = db.session.get(Picture, picture_id)
     if not picture:

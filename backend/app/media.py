@@ -2,6 +2,7 @@ import os
 import uuid
 
 from flask import current_app
+from PIL import Image
 from werkzeug.utils import secure_filename
 
 from .models import Picture
@@ -9,9 +10,39 @@ from .models import Picture
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
 THUMBNAIL_SIZE = (640, 640)
 
+# Pillow-detected format → the extension the file is stored under. The
+# detected format wins over the claimed filename: a valid JPEG named
+# photo.png is stored (and served) as .jpg.
+FORMAT_EXTENSIONS = {"PNG": "png", "JPEG": "jpg", "GIF": "gif", "WEBP": "webp"}
+
+
+class InvalidImage(Exception):
+    """Raised when an upload does not decode as an allowed image format."""
+
 
 def allowed(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def verify_image(file) -> str:
+    """Check that the upload decodes as an allowed image format.
+
+    Returns the canonical extension of the DETECTED format (the content
+    decides, not the filename) and rewinds the stream so the original
+    bytes can still be saved afterwards. Raises InvalidImage otherwise.
+    """
+    extension = None
+    try:
+        with Image.open(file.stream) as image:
+            extension = FORMAT_EXTENSIONS.get(image.format)
+            image.verify()
+    except Exception:
+        raise InvalidImage("not a valid PNG, JPEG, GIF or WEBP image") from None
+    finally:
+        file.stream.seek(0)
+    if extension is None:
+        raise InvalidImage("not a valid PNG, JPEG, GIF or WEBP image")
+    return extension
 
 
 def _upload_dir() -> str:
@@ -21,11 +52,7 @@ def _upload_dir() -> str:
 
 
 def make_thumbnail(source: str, destination: str) -> bool:
-    """Generate a small JPEG thumbnail. Returns False when Pillow is unavailable."""
-    try:
-        from PIL import Image
-    except ImportError:
-        return False
+    """Generate a small JPEG thumbnail. False when the image cannot be decoded."""
     try:
         with Image.open(source) as image:
             image = image.convert("RGB")
@@ -37,8 +64,12 @@ def make_thumbnail(source: str, destination: str) -> bool:
 
 
 def store_picture(file, name: str | None = None, description: str = "") -> Picture:
-    """Persist an uploaded file (plus thumbnail) and return an unsaved Picture."""
-    extension = file.filename.rsplit(".", 1)[1].lower()
+    """Persist an uploaded image (plus thumbnail) and return an unsaved Picture.
+
+    Rejects anything that does not decode as an allowed image format —
+    invalid files are never written to disk.
+    """
+    extension = verify_image(file)
     identifier = uuid.uuid4().hex
     stored_name = f"{identifier}.{extension}"
     thumb_name = f"{identifier}_thumb.jpg"
@@ -49,7 +80,14 @@ def store_picture(file, name: str | None = None, description: str = "") -> Pictu
 
     thumb_path = os.path.join(folder, thumb_name)
     if not make_thumbnail(original_path, thumb_path):
-        thumb_name = stored_name
+        # A verified image that still cannot be processed (e.g. a
+        # decompression bomb) is not worth keeping.
+        for leftover in (original_path, thumb_path):
+            try:
+                os.remove(leftover)
+            except OSError:
+                pass
+        raise InvalidImage("image could not be processed (too large or unsupported)")
 
     return Picture(
         name=name or secure_filename(file.filename),

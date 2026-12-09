@@ -1,6 +1,9 @@
 import io
+import os
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+
+import pytest
 
 
 def login(client, username="admin", password="pw"):
@@ -31,6 +34,302 @@ def test_login_sets_persistent_cookie(client):
     expires = [part for part in cookie.split(";") if part.strip().startswith("Expires=")][0]
     expiry = parsedate_to_datetime(expires.split("=", 1)[1].strip())
     assert timedelta(days=29) < expiry - datetime.now(timezone.utc) < timedelta(days=31)
+
+
+def test_reads_require_login(client):
+    paths = [
+        "/api/events",
+        "/api/events/1",
+        "/api/calendar?start=2026-12-01&end=2026-12-31",
+        "/api/diary?year=2026",
+        "/api/diary/years",
+        "/api/tasks",
+        "/api/pins",
+        "/api/pictures",
+        "/api/pictures/1/file",
+        "/api/pictures/1/thumb",
+    ]
+    for path in paths:
+        assert client.get(path).status_code == 401, path
+    # The health probe stays public (docker healthcheck).
+    assert client.get("/api/health").status_code == 200
+
+
+def test_login_rate_limited(tmp_path):
+    # The shared test config disables rate limiting (the suite logs in from
+    # 127.0.0.1 all the time); this test builds its own app with it enabled.
+    from app import create_app
+    from app.config import Config
+    from app.extensions import db, limiter
+    from app.models import Person
+
+    class RateLimitConfig(Config):
+        TESTING = True
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'ratelimit.db'}"
+        UPLOAD_FOLDER = str(tmp_path / "uploads")
+        RATELIMIT_ENABLED = True
+
+    application = create_app(RateLimitConfig)
+    with application.app_context():
+        admin = Person(name="Admin", username="admin", role="admin")
+        admin.set_password("pw")
+        db.session.add(admin)
+        db.session.commit()
+
+    limiter.reset()
+    try:
+        client = application.test_client()
+        for _ in range(5):
+            assert (
+                client.post(
+                    "/api/auth/login", json={"username": "admin", "password": "wrong"}
+                ).status_code
+                == 401
+            )
+        # The limit counts every login attempt, so even the correct password
+        # is rejected while the IP is over the burst quota.
+        limited = client.post("/api/auth/login", json={"username": "admin", "password": "pw"})
+        assert limited.status_code == 429
+        assert "error" in limited.get_json()
+        # Only the login route is limited.
+        assert client.get("/api/health").status_code == 200
+        assert client.get("/api/events").status_code == 401
+    finally:
+        limiter.reset()
+
+
+def test_change_password_rate_limited(tmp_path):
+    # Password change is limited like login, with its own bucket: a stolen
+    # session cookie must not allow unlimited online guessing of the
+    # current password. Needs its own app instance with limiting enabled.
+    from app import create_app
+    from app.config import Config
+    from app.extensions import db, limiter
+    from app.models import Person
+
+    class RateLimitConfig(Config):
+        TESTING = True
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'password-ratelimit.db'}"
+        UPLOAD_FOLDER = str(tmp_path / "uploads")
+        RATELIMIT_ENABLED = True
+
+    application = create_app(RateLimitConfig)
+    with application.app_context():
+        admin = Person(name="Admin", username="admin", role="admin")
+        admin.set_password("pw")
+        db.session.add(admin)
+        db.session.commit()
+
+    limiter.reset()
+    try:
+        client = application.test_client()
+        assert (
+            client.post("/api/auth/login", json={"username": "admin", "password": "pw"}).status_code
+            == 200
+        )
+        for _ in range(5):
+            assert (
+                client.put(
+                    "/api/auth/password",
+                    json={"current_password": "wrong", "new_password": "new-password-1"},
+                ).status_code
+                == 403
+            )
+        # The limit counts every attempt, so even the correct current
+        # password is rejected while the IP is over the burst quota.
+        limited = client.put(
+            "/api/auth/password",
+            json={"current_password": "pw", "new_password": "new-password-1"},
+        )
+        assert limited.status_code == 429
+        assert "error" in limited.get_json()
+        # Separate bucket per endpoint: exhausting the password attempts
+        # leaves the login route untouched — and the old password still
+        # works, so none of the blocked attempts changed it.
+        assert (
+            client.post("/api/auth/login", json={"username": "admin", "password": "pw"}).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/auth/login", json={"username": "admin", "password": "new-password-1"}
+            ).status_code
+            == 401
+        )
+    finally:
+        limiter.reset()
+
+
+# --- CORS -------------------------------------------------------------------
+
+
+def test_cors_wildcard_rejected(tmp_path):
+    from app import create_app
+    from app.config import Config
+
+    for wildcard in ("*", "all", "  ALL "):
+        class WildcardConfig(Config):
+            TESTING = True
+            SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'cors.db'}"
+            UPLOAD_FOLDER = str(tmp_path / "uploads")
+            CORS_ORIGINS = [wildcard]
+
+        with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
+            create_app(WildcardConfig)
+
+
+def test_cors_allows_only_configured_origins(tmp_path):
+    from app import create_app
+    from app.config import Config
+    from app.extensions import db
+    from app.models import Person
+
+    class CorsConfig(Config):
+        TESTING = True
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'cors.db'}"
+        UPLOAD_FOLDER = str(tmp_path / "uploads")
+        CORS_ORIGINS = ["http://localhost:5173"]
+
+    application = create_app(CorsConfig)
+    with application.app_context():
+        admin = Person(name="Admin", username="admin", role="admin")
+        admin.set_password("pw")
+        db.session.add(admin)
+        db.session.commit()
+    client = application.test_client()
+
+    allowed = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
+    assert allowed.headers.get("Access-Control-Allow-Origin") == "http://localhost:5173"
+    assert allowed.headers.get("Access-Control-Allow-Credentials") == "true"
+
+    denied = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert "Access-Control-Allow-Origin" not in denied.headers
+
+
+def test_cors_off_by_default(client):
+    # No CORS_ORIGINS configured: the API answers with no CORS headers at
+    # all, whatever Origin the request carries.
+    response = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert "Access-Control-Allow-Origin" not in response.headers
+
+
+# --- Cross-site request guard ------------------------------------------------
+
+
+def test_api_rejects_cross_site_browser_requests(client):
+    login(client)
+    # The SPA is same-origin: a browser declaring another initiating site is
+    # a CSRF attempt (Sec-Fetch-* cannot be forged or stripped by script).
+    assert client.get("/api/events", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    # Sibling subdomains are same-site, but a foreign origin.
+    assert client.get("/api/events", headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
+    # The app's own requests, a typed URL and non-browser clients pass.
+    assert client.get("/api/events", headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
+    assert client.get("/api/events", headers={"Sec-Fetch-Site": "none"}).status_code == 200
+    assert client.get("/api/events").status_code == 200
+
+
+def test_mutating_requests_need_matching_origin(client):
+    login(client)
+    # Browsers always send Origin on mutations; a foreign one is forged.
+    assert (
+        client.post(
+            "/api/events", json={"title": "Evil"}, headers={"Origin": "https://evil.example"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete("/api/events/999", headers={"Origin": "https://evil.example"}).status_code
+        == 403
+    )
+    # Also covers login CSRF: a cross-site login never reaches the route.
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "pw"},
+            headers={"Origin": "https://evil.example"},
+        ).status_code
+        == 403
+    )
+    assert not [
+        item for item in client.get("/api/events").get_json()["items"] if item["title"] == "Evil"
+    ]
+    # The app's own origin (what the browser sees) is accepted...
+    assert (
+        client.post(
+            "/api/events", json={"title": "Eigen"}, headers={"Origin": "http://localhost"}
+        ).status_code
+        == 201
+    )
+    # ...and so are non-browser clients that send no Origin at all.
+    assert client.post("/api/events", json={"title": "Curl"}).status_code == 201
+
+
+def test_cross_site_navigation_cannot_materialize_birthdays(client):
+    login(client)
+    client.post("/api/people", json={"name": "Mia", "birthday": "2015-06-21"})
+    # Top-level GET navigations carry the cookie under SameSite=Lax, and
+    # /api/diary materializes birthday events on GET: a cross-site
+    # navigation (which sends no Origin to check) must not reach it.
+    assert (
+        client.get("/api/diary?year=2050", headers={"Sec-Fetch-Site": "cross-site"}).status_code
+        == 403
+    )
+    assert not [
+        item
+        for item in client.get("/api/events").get_json()["items"]
+        if item["kind"] == "event_birthday" and item["start"][:4] == "2050"
+    ]
+    # The app's own fetch still materializes as before.
+    assert (
+        client.get("/api/diary?year=2050", headers={"Sec-Fetch-Site": "same-origin"}).status_code
+        == 200
+    )
+    assert any(
+        item["kind"] == "event_birthday" and item["start"][:4] == "2050"
+        for item in client.get("/api/events").get_json()["items"]
+    )
+
+
+def test_login_unknown_username_burns_hash(monkeypatch, client):
+    import app.api.auth as auth_module
+
+    calls = []
+    real_check = auth_module.check_password_hash
+
+    def spy(hash_value, password):
+        calls.append((hash_value, password))
+        return real_check(hash_value, password)
+
+    monkeypatch.setattr(auth_module, "check_password_hash", spy)
+
+    response = client.post(
+        "/api/auth/login", json={"username": "does-not-exist", "password": "irrelevant"}
+    )
+    assert response.status_code == 401
+    # The dummy hash was checked: the timing of a failed login gives no
+    # hint whether the username exists.
+    assert calls == [(auth_module._DUMMY_HASH, "irrelevant")]
+
+
+def test_logout_clears_session(client):
+    login(client)
+    assert client.get("/api/auth/me").get_json()["user"] is not None
+    assert client.post("/api/auth/logout").status_code == 200
+    assert client.get("/api/auth/me").get_json()["user"] is None
+    assert client.get("/api/people").status_code == 401
+
+
+def test_security_headers(client):
+    response = client.get("/api/health")
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
+    # HSTS only makes sense over TLS.
+    assert "Strict-Transport-Security" not in response.headers
+    https_response = client.get("/api/health", base_url="https://localhost")
+    assert https_response.headers["Strict-Transport-Security"] == "max-age=31536000"
 
 
 def test_viewer_cannot_write(client):
@@ -112,6 +411,47 @@ def test_diary_generates_real_birthday_events(client):
     assert len([i for i in again if i["kind"] == "event_birthday"]) == 1
 
 
+def test_calendar_caps_birthday_materialization(client):
+    login(client)
+    client.post("/api/people", json={"name": "Mia", "birthday": "2015-06-21"})
+
+    # A single request spanning all of datetime must not write one birthday
+    # event per person per year: everything lands inside the 2000–2100 cap.
+    response = client.get("/api/calendar?start=0001-01-01&end=9999-12-31")
+    assert response.status_code == 200
+    items = client.get("/api/events").get_json()["items"]
+    years = {item["start"][:4] for item in items if item["kind"] == "event_birthday"}
+    # Mia (born 2015) gets birthdays up to the cap, not up to 9999.
+    assert years
+    assert all("2000" <= year <= "2100" for year in years)
+    assert max(years) == "2100"
+
+    # A window entirely outside the cap writes nothing at all.
+    before = len(client.get("/api/events").get_json()["items"])
+    assert client.get("/api/calendar?start=2200-01-01&end=2299-12-31").status_code == 200
+    assert len(client.get("/api/events").get_json()["items"]) == before
+
+
+def test_diary_absurd_years_neither_crash_nor_materialize(client):
+    login(client)
+    client.post("/api/people", json={"name": "Mia", "birthday": "2015-06-21"})
+
+    # Years beyond datetime's range would previously raise a 500.
+    assert client.get("/api/diary?year=99999999").status_code == 200
+    # Years outside the cap are answered, but no birthday is written for them.
+    for year in (5000, 1999):
+        response = client.get(f"/api/diary?year={year}")
+        assert response.status_code == 200
+        assert response.get_json() == {"year": year, "items": []}
+    # Only the current-year birthday from the person creation exists;
+    # the absurd diary years materialized nothing.
+    assert not [
+        item
+        for item in client.get("/api/events").get_json()["items"]
+        if item["kind"] == "event_birthday" and item["start"][:4] in ("1999", "5000", "9999")
+    ]
+
+
 def test_diary_years_reports_covers(client):
     login(client)
     event = client.post(
@@ -154,6 +494,93 @@ def test_event_images_upload_caption_reorder_delete(client):
     client.delete(f"/api/events/{event['id']}/pictures/{first_id}")
     remaining = client.get(f"/api/events/{event['id']}").get_json()["event"]["pictures"]
     assert [p["id"] for p in remaining] == [pictures[1]["id"]]
+
+
+def test_upload_rejects_non_image_content(app, client):
+    login(client)
+    garbage = io.BytesIO(b"<html><body>definitely not an image</body></html>")
+    response = client.post(
+        "/api/pictures",
+        data={"file": (garbage, "evil.png")},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 400
+    assert "not a valid" in response.get_json()["error"]
+    # Nothing was stored: no database row and no file on disk.
+    with app.app_context():
+        from app.models import Picture
+
+        assert Picture.query.count() == 0
+    assert os.listdir(app.config["UPLOAD_FOLDER"]) == []
+
+
+def test_upload_rejects_disallowed_extension(client):
+    login(client)
+    response = client.post(
+        "/api/pictures",
+        data={"file": (png_bytes(), "photo.txt")},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 400
+    assert "unsupported file type" in response.get_json()["error"]
+
+
+def test_upload_corrects_renamed_extension(app, client):
+    # A real JPEG named .png is accepted and stored under its true extension.
+    jpeg = io.BytesIO()
+    from PIL import Image
+
+    Image.new("RGB", (24, 24), "#EE6C5A").save(jpeg, "JPEG")
+    jpeg.seek(0)
+    login(client)
+    response = client.post(
+        "/api/pictures",
+        data={"file": (jpeg, "photo.png")},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 201
+    with app.app_context():
+        from app.extensions import db
+        from app.models import Picture
+
+        picture = db.session.get(Picture, response.get_json()["picture"]["id"])
+        assert picture.path.endswith(".jpg")
+
+
+def test_event_picture_upload_is_all_or_nothing(app, client):
+    login(client)
+    event = client.post("/api/events", json={"title": "Ferien"}).get_json()["event"]
+    garbage = io.BytesIO(b"not an image, just bytes")
+    response = client.post(
+        f"/api/events/{event['id']}/pictures",
+        data={"files": [(png_bytes(), "one.png"), (garbage, "two.png")]},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 400
+    assert "not a valid" in response.get_json()["error"]
+    # The valid first file was never written either.
+    with app.app_context():
+        from app.models import Picture
+
+        assert Picture.query.count() == 0
+    assert os.listdir(app.config["UPLOAD_FOLDER"]) == []
+
+
+def test_pin_upload_rejects_garbage(app, client):
+    login(client)
+    garbage = io.BytesIO(b"still not an image")
+    response = client.post(
+        "/api/pins",
+        data={"text": "Mit Bild", "file": (garbage, "fake.png")},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 400
+    assert "not a valid" in response.get_json()["error"]
+    with app.app_context():
+        from app.models import Pin
+
+        assert Pin.query.count() == 0
+    assert os.listdir(app.config["UPLOAD_FOLDER"]) == []
 
 
 def test_delete_person_removes_birthday_events(client):

@@ -5,17 +5,22 @@ from flask import Blueprint, jsonify, request
 from ..birthdays import ensure_birthday_events
 from ..kinds import EVENT_KINDS
 from ..models import Event
+from .auth import login_required
 
 bp = Blueprint("diary", __name__, url_prefix="/api/diary")
 
 
 @bp.get("")
+@login_required
 def diary():
     try:
         year = int(request.args.get("year") or datetime.now().year)
     except ValueError:
         return jsonify({"error": "year must be a number"}), 400
-
+    # Keep the year inside datetime's supported range so the window below
+    # cannot raise (year=99999999 would otherwise be a 500). Birthday
+    # materialization ignores years outside [MIN_YEAR, MAX_YEAR] on its own.
+    year = max(datetime.min.year, min(year, datetime.max.year))
     ensure_birthday_events(year)
 
     start = datetime(year, 1, 1)
@@ -32,6 +37,7 @@ def diary():
 
 
 @bp.get("/years")
+@login_required
 def years():
     current = datetime.now().year
     ensure_birthday_events(current)

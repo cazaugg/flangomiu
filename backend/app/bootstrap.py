@@ -1,27 +1,58 @@
-"""Create the initial admin and optional guest account from environment variables.
+"""Create the initial admin and optional guest account.
 
 Accounts live on the person table: every login is a person with a
 username, password and role. This is safe to run on every container
 start: existing accounts are never modified, nothing is dropped, and
 nothing runs unless a password is provided.
 
+Passwords come from a file, never from a plain env var: env values are
+visible via `docker inspect` and in /proc for the lifetime of the
+container. In production (APP_ENV=production) the plain vars are
+refused outright; outside production they still work for convenience.
+
 Usage:
-    ADMIN_USERNAME=admin ADMIN_PASSWORD=... python -m app.bootstrap
+    ADMIN_USERNAME=admin ADMIN_PASSWORD_FILE=/path/to/secret python -m app.bootstrap
 
 Optional read-only account:
-    GUEST_USERNAME=gast GUEST_PASSWORD=...
+    GUEST_USERNAME=gast GUEST_PASSWORD_FILE=/path/to/secret
 """
 
 import os
 import sys
 
 from . import create_app
+from .config import IS_PRODUCTION
 from .extensions import db
 from .models import MIN_PASSWORD_LENGTH, Person
 
 
 def _env(name: str) -> str:
     return (os.environ.get(name) or "").strip()
+
+
+def _read_secret(name: str) -> str:
+    """Password for the ADMIN/GUEST account from `<name>_FILE` or `<name>`.
+
+    The file variant wins: its content never shows up in `docker inspect`
+    or /proc. In production the plain env var is refused outright.
+    """
+    file_path = _env(f"{name}_FILE")
+    if file_path:
+        try:
+            with open(file_path, encoding="utf-8") as fh:
+                return fh.read().strip()
+        except OSError as error:
+            raise SystemExit(
+                f"bootstrap: cannot read {name}_FILE {file_path!r}: {error}"
+            ) from error
+    plain = _env(name)
+    if plain and IS_PRODUCTION:
+        raise SystemExit(
+            f"bootstrap: {name} via env is not allowed when APP_ENV=production "
+            f"(env values are visible in 'docker inspect'). "
+            f"Put the password in a file and set {name}_FILE instead."
+        )
+    return plain
 
 
 def _ensure_account(username: str, password: str, role: str) -> bool:
@@ -46,12 +77,12 @@ def _ensure_account(username: str, password: str, role: str) -> bool:
 
 def bootstrap() -> int:
     admin_username = _env("ADMIN_USERNAME") or "admin"
-    admin_password = _env("ADMIN_PASSWORD")
+    admin_password = _read_secret("ADMIN_PASSWORD")
     guest_username = _env("GUEST_USERNAME")
-    guest_password = _env("GUEST_PASSWORD")
+    guest_password = _read_secret("GUEST_PASSWORD")
 
     if not admin_password and not guest_password:
-        print("bootstrap: no ADMIN_PASSWORD/GUEST_PASSWORD set, nothing to do")
+        print("bootstrap: no ADMIN_PASSWORD_FILE/GUEST_PASSWORD_FILE given, nothing to do")
         return 0
 
     app = create_app()
@@ -60,7 +91,7 @@ def bootstrap() -> int:
         if admin_password:
             created |= _ensure_account(admin_username, admin_password, "admin")
         else:
-            print("bootstrap: ADMIN_PASSWORD not set, no admin account created")
+            print("bootstrap: no admin password given, no admin account created")
         if guest_password:
             created |= _ensure_account(guest_username or "gast", guest_password, "read")
         if created:

@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, request
 from ..extensions import db
 from ..media import allowed, delete_picture_files, store_picture
 from ..models import Person, Pin, Tag
-from .auth import write_required
+from .auth import login_required, write_required
 
 bp = Blueprint("pins", __name__, url_prefix="/api/pins")
 
@@ -112,6 +112,7 @@ def _pin_or_error(pin_id):
 
 
 @bp.get("")
+@login_required
 def list_pins():
     pins = Pin.query.order_by(Pin.created_at.desc(), Pin.id.desc()).all()
     return jsonify({"items": [pin.to_dict() for pin in pins]})

@@ -54,12 +54,12 @@ class Config:
     FRONTEND_DIST = FRONTEND_DIST
 
     # Same-origin deployment needs no CORS at all; only enable it when the
-    # origins are configured explicitly (comma separated).
+    # origins are configured explicitly (comma separated). create_app
+    # rejects wildcards: the API is cookie-authenticated, and reflecting
+    # arbitrary origins with credentials is never safe.
     CORS_ORIGINS = [
         origin.strip()
-        for origin in os.environ.get(
-            "CORS_ORIGINS", "" if IS_PRODUCTION else "*"
-        ).split(",")
+        for origin in os.environ.get("CORS_ORIGINS", "").split(",")
         if origin.strip()
     ]
 
@@ -72,6 +72,13 @@ class Config:
     # restarts and is refreshed on each request (sliding window).
     SESSION_LIFETIME_DAYS = int(os.environ.get("SESSION_LIFETIME_DAYS", "30"))
     PERMANENT_SESSION_LIFETIME = timedelta(days=SESSION_LIFETIME_DAYS)
+
+    # Brute-force protection for the auth-sensitive endpoints, login and
+    # password change: stacked per-IP limits (burst + slow drip) in one
+    # comma separated string. Each route counts its own attempts.
+    # remote_addr must be the real client IP: keep a reverse proxy in front
+    # (TRUST_PROXY), or a forged X-Forwarded-For would bypass the limit.
+    LOGIN_RATELIMIT = os.environ.get("LOGIN_RATELIMIT", "5 per minute, 30 per hour").strip()
 
     PREFERRED_URL_SCHEME = "https" if IS_PRODUCTION else "http"
 

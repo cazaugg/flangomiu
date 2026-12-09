@@ -104,6 +104,9 @@ uv run python seed_db.py        # Demo-Daten und Benutzer anlegen
 uv run python run.py            # http://localhost:5000
 ```
 
+Der Dev-Server startet standardmäßig **ohne** Debugger (sicherer Default);
+`npm run dev` bzw. `FLASK_DEBUG=1` schaltet ihn bewusst ein.
+
 Demo-Benutzer: `admin` / `flamingo` (Admin, Person Lukas) und `gast` / `flamingo` (nur Lesen, Person Oma Rosa).
 
 Rollen: **Admin** verwaltet Zugänge und Rollen (auf der Personen-Seite), **Schreiben**
@@ -163,9 +166,12 @@ sudo chown -R 10001:10001 /data/flagomiu
 5. Persistent Storage als **Bind Mount**: `/data/flagomiu` → `/data/flagomiu`.
 6. Umgebungsvariablen setzen (siehe `.env.example`):
    - `SECRET_KEY` — Pflicht, z. B. `python -c 'import secrets; print(secrets.token_hex(32))'`
-   - `ADMIN_USERNAME` / `ADMIN_PASSWORD` — legt beim ersten Start den
-     Schreib-Account an (idempotent, überschreibt nichts)
-   - optional `GUEST_USERNAME` / `GUEST_PASSWORD` für einen Lese-Account
+   - `ADMIN_USERNAME` / `ADMIN_PASSWORD_FILE` — legt beim ersten Start den
+     Schreib-Account an (idempotent, überschreibt nichts). Passwort als Datei,
+     nicht als Env-Var (`docker inspect` wäre sonst lesbar):
+     `printf 'geheim' > /data/flagomiu/admin_password.txt` — nach dem ersten
+     Start kann die Datei gelöscht werden.
+   - optional `GUEST_USERNAME` / `GUEST_PASSWORD_FILE` für einen Lese-Account
    - `SESSION_COOKIE_SECURE=true` (Standard, wenn `APP_ENV=production`)
    - `TZ=Europe/Zurich` (wichtig: die App rechnet mit lokaler Zeit)
    - optional `MAX_UPLOAD_MB` (Standard 32)
@@ -182,7 +188,9 @@ docker compose up --build
 # http://localhost:8000
 ```
 
-`SECRET_KEY` und `ADMIN_PASSWORD` vorher in `.env` setzen (siehe `.env.example`).
+`SECRET_KEY` vorher in `.env` setzen; das Admin-Passwort einmalig unter
+`/data/flagomiu/admin_password.txt` ablegen (siehe `.env.example`) — die
+Datei kann nach dem ersten Start gelöscht werden.
 
 ### Backup
 

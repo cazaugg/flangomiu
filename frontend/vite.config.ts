@@ -75,7 +75,11 @@ export default defineConfig({
   server: {
     port: webPort,
     proxy: {
-      '/api': apiTarget,
+      // Keep the browser's Host header (Vite's string shorthand would set
+      // changeOrigin and rewrite it to the API target). The backend's CSRF
+      // guard compares Origin against Host, so rewriting it makes every
+      // mutating request look cross-site and rejects login/logout with 403.
+      '/api': { target: apiTarget, changeOrigin: false },
     },
   },
 })

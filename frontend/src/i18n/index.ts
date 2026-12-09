@@ -39,6 +39,7 @@ const messages = {
       welcome: 'Willkommen zurück',
       subtitle: 'Melde dich an, um euer Familientagebuch zu öffnen.',
       invalid: 'Anmeldung fehlgeschlagen.',
+      locked: 'Zu viele Anmeldeversuche. Bitte versuche es später erneut.',
       roleAdmin: 'Admin',
       roleWrite: 'Schreibzugriff',
       roleRead: 'Nur Lesen',

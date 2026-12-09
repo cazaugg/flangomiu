@@ -12,6 +12,9 @@ def app(tmp_path):
         TESTING = True
         SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'test.db'}"
         UPLOAD_FOLDER = str(tmp_path / "uploads")
+        # The suite logs in constantly from 127.0.0.1; the login rate limit
+        # gets its own dedicated app instance in its test.
+        RATELIMIT_ENABLED = False
 
     application = create_app(TestConfig)
     with application.app_context():

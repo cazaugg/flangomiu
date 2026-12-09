@@ -14,9 +14,11 @@ services:
       DATA_DIR: /data/flagomiu
       TZ: ${TZ:-Europe/Zurich}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Passwords live in files on the mounted volume, not in the env:
+      # 'docker inspect' would show env values in plain text.
+      ADMIN_PASSWORD_FILE: ${ADMIN_PASSWORD_FILE:-/data/flagomiu/admin_password.txt}
       GUEST_USERNAME: ${GUEST_USERNAME:-}
-      GUEST_PASSWORD: ${GUEST_PASSWORD:-}
+      GUEST_PASSWORD_FILE: ${GUEST_PASSWORD_FILE:-/data/flagomiu/guest_password.txt}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-32}
     volumes:
       # Host path holding the SQLite database and all uploaded pictures.

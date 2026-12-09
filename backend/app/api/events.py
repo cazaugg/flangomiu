@@ -2,11 +2,11 @@ from flask import Blueprint, g, jsonify, request
 
 from ..extensions import db
 from ..kinds import EVENT_KINDS, STORED_KINDS
-from ..media import allowed, delete_picture_files, store_picture
+from ..media import allowed, delete_picture_files, store_picture, verify_image
 from ..models import Event, Person, Picture, picture_event
 from ..parsing import parse_dt
 from ..privacy import can_view, visible_events
-from .auth import current_user, write_required
+from .auth import current_user, login_required, write_required
 
 bp = Blueprint("events", __name__, url_prefix="/api/events")
 
@@ -57,6 +57,7 @@ def _append_picture(event, picture, position):
 
 
 @bp.get("")
+@login_required
 def list_events():
     query = visible_events(Event.query, current_user())
     kinds = _resolve_kinds(request.args.get("kind"))
@@ -73,6 +74,7 @@ def list_events():
 
 
 @bp.get("/<int:event_id>")
+@login_required
 def get_event(event_id):
     event = db.session.get(Event, event_id)
     if not event or not can_view(event, current_user()):
@@ -129,10 +131,15 @@ def upload_event_pictures(event_id):
     if not files:
         return jsonify({"error": "no files provided"}), 400
 
-    position = len(event.pictures)
+    # Validate every file before any bytes are written: one bad upload
+    # must not leave the earlier files behind on disk.
     for upload_file in files:
         if not allowed(upload_file.filename):
             return jsonify({"error": f"unsupported file type: {upload_file.filename}"}), 400
+        verify_image(upload_file)
+
+    position = len(event.pictures)
+    for upload_file in files:
         picture = store_picture(upload_file, description=request.form.get("description") or "")
         db.session.add(picture)
         _append_picture(event, picture, position)

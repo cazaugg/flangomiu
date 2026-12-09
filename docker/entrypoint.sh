@@ -16,7 +16,10 @@ EOF
     exit 1
 fi
 
-if [ -n "${ADMIN_PASSWORD:-}" ] || [ -n "${GUEST_PASSWORD:-}" ]; then
+# Password files are the supported path; the plain env vars are still
+# accepted so dev keeps working — bootstrap itself refuses them in production.
+if [ -n "${ADMIN_PASSWORD_FILE:-}" ] || [ -n "${GUEST_PASSWORD_FILE:-}" ] \
+   || [ -n "${ADMIN_PASSWORD:-}" ] || [ -n "${GUEST_PASSWORD:-}" ]; then
     python -m app.bootstrap
 fi
 

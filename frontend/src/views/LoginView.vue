@@ -3,6 +3,7 @@ import { defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
+import { ApiError } from '@/api/client'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseField from '@/components/ui/BaseField.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -37,8 +38,8 @@ async function submit() {
     ui.success('Willkommen zurück!')
     const redirect = route.query.redirect as string | undefined
     router.push(redirect || { name: 'dashboard' })
-  } catch {
-    error.value = t('auth.invalid')
+  } catch (e) {
+    error.value = e instanceof ApiError && e.status === 429 ? t('auth.locked') : t('auth.invalid')
   } finally {
     loading.value = false
   }

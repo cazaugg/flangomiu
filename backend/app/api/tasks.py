@@ -3,7 +3,7 @@ from flask import Blueprint, g, jsonify, request
 from ..extensions import db
 from ..models import Event
 from ..privacy import can_view, visible_events
-from .auth import current_user, write_required
+from .auth import current_user, login_required, write_required
 from .events import apply_payload
 
 bp = Blueprint("tasks", __name__, url_prefix="/api/tasks")
@@ -22,6 +22,7 @@ def _find_task(task_id):
 
 
 @bp.get("")
+@login_required
 def list_tasks():
     status = request.args.get("status", "all")
     items = [t.to_dict() for t in _tasks()]

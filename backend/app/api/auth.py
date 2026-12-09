@@ -1,11 +1,20 @@
+import secrets
 from functools import wraps
 
-from flask import Blueprint, g, jsonify, request, session
+from flask import Blueprint, current_app, g, jsonify, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
-from ..extensions import db
+from ..extensions import db, limiter
 from ..models import MIN_PASSWORD_LENGTH, Person
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
+
+# Hash of a random password, burned when the username is unknown so that a
+# failed login takes equally long whether or not the username exists.
+# Without this, the scrypt check (~100ms) for a valid username makes the
+# response measurably slower than for an unknown one — a timing oracle for
+# username enumeration.
+_DUMMY_HASH = generate_password_hash(secrets.token_urlsafe(32))
 
 
 def current_user():
@@ -59,12 +68,18 @@ def admin_required(fn):
 
 
 @bp.post("/login")
+@limiter.limit(lambda: current_app.config["LOGIN_RATELIMIT"])
 def login():
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip()
     password = data.get("password") or ""
     person = Person.query.filter_by(username=username).first()
-    if not person or not person.check_password(password):
+    if not person:
+        # Unknown username: burn a hash check anyway so the response time
+        # does not reveal which usernames exist.
+        check_password_hash(_DUMMY_HASH, password)
+        return jsonify({"error": "invalid credentials"}), 401
+    if not person.check_password(password):
         return jsonify({"error": "invalid credentials"}), 401
     session["user_id"] = person.id
     # Persistent login: the cookie outlives the browser session and expires
@@ -75,7 +90,9 @@ def login():
 
 @bp.post("/logout")
 def logout():
-    session.pop("user_id", None)
+    # clear() (not just pop("user_id")): empties the signed cookie entirely,
+    # including the _permanent flag from a previous login.
+    session.clear()
     return jsonify({"ok": True})
 
 
@@ -85,7 +102,11 @@ def me():
     return jsonify({"user": user.to_account_dict() if user else None})
 
 
+# Same per-IP limit as login, counted separately (own bucket per
+# endpoint): a stolen session cookie must not allow unlimited online
+# guessing of the current password.
 @bp.put("/password")
+@limiter.limit(lambda: current_app.config["LOGIN_RATELIMIT"])
 def change_password():
     """Self-service password change for the logged-in person."""
     user = current_user()
