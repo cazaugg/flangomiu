@@ -1,8 +1,8 @@
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, jsonify, request
 
 from ..extensions import db
 from ..media import allowed, delete_picture_files, store_picture
-from ..models import Pin, Tag
+from ..models import Person, Pin, Tag
 from .auth import write_required
 
 bp = Blueprint("pins", __name__, url_prefix="/api/pins")
@@ -48,6 +48,24 @@ def _apply_tags(pin, raw) -> None:
     _cleanup_tags(previous_ids)
 
 
+def _person_ids(raw) -> list[int]:
+    if raw is None:
+        return []
+    values = raw if isinstance(raw, list) else str(raw).split(",")
+    ids = []
+    for value in values:
+        try:
+            ids.append(int(value))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+def _apply_people(pin, raw) -> None:
+    ids = _person_ids(raw)
+    pin.people = Person.query.filter(Person.id.in_(ids)).all() if ids else []
+
+
 def _cleanup_tags(tag_ids) -> None:
     if not tag_ids:
         return
@@ -86,12 +104,10 @@ def _apply_image(pin, upload_file) -> str | None:
     return None
 
 
-def _owned_pin(pin_id):
+def _pin_or_error(pin_id):
     pin = db.session.get(Pin, pin_id)
     if not pin:
         return None, (jsonify({"error": "not found"}), 404)
-    if pin.person_id != g.user.id:
-        return None, (jsonify({"error": "only the owner may change this pin"}), 403)
     return pin, None
 
 
@@ -108,7 +124,7 @@ def create_pin():
     text = (data.get("text") or "").strip()
     upload_file = request.files.get("file")
 
-    pin = Pin(person_id=g.user.id)
+    pin = Pin()
     error = _apply_image(pin, upload_file)
     if error:
         return jsonify({"error": error}), 400
@@ -117,8 +133,9 @@ def create_pin():
 
     pin.text = text
     pin.author = (data.get("author") or "").strip()[:255]
-    _apply_tags(pin, data.get("tags"))
     db.session.add(pin)
+    _apply_tags(pin, data.get("tags"))
+    _apply_people(pin, data.get("people_ids"))
     db.session.commit()
     return jsonify({"pin": pin.to_dict()}), 201
 
@@ -126,7 +143,7 @@ def create_pin():
 @bp.put("/<int:pin_id>")
 @write_required
 def update_pin(pin_id):
-    pin, error = _owned_pin(pin_id)
+    pin, error = _pin_or_error(pin_id)
     if error:
         return error
 
@@ -152,6 +169,8 @@ def update_pin(pin_id):
         pin.author = (data.get("author") or "").strip()[:255]
     if "tags" in data:
         _apply_tags(pin, data.get("tags"))
+    if "people_ids" in data:
+        _apply_people(pin, data.get("people_ids"))
 
     db.session.commit()
     return jsonify({"pin": pin.to_dict()})
@@ -160,7 +179,7 @@ def update_pin(pin_id):
 @bp.delete("/<int:pin_id>")
 @write_required
 def delete_pin(pin_id):
-    pin, error = _owned_pin(pin_id)
+    pin, error = _pin_or_error(pin_id)
     if error:
         return error
 

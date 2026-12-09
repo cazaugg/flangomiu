@@ -222,21 +222,21 @@ def seed():
     db.session.add_all(
         [
             Pin(
-                person_id=lukas.id,
                 author="Lukas",
                 text="Wo wir sind, ist vorne.",
                 tags=[tag_map["Zitat"], tag_map["Familie"]],
+                people=[lukas],
             ),
             Pin(
-                person_id=lukas.id,
                 text="Mia fährt seit heute ohne Stützräder durch den Hof!",
                 tags=[tag_map["Erinnerung"], tag_map["Mia"]],
+                people=[mia],
             ),
             Pin(
-                person_id=lukas.id,
                 text="Kaffee, Kuchen und kein Termin.",
                 image_id=pin_photo.id,
                 tags=[tag_map["Alltag"], tag_map["lustig"]],
+                people=[anna, lukas],
             ),
         ]
     )

@@ -59,6 +59,7 @@ export interface PinPayload {
   author?: string
   text?: string
   tags?: string[]
+  people_ids?: number[]
   remove_image?: boolean
 }
 
@@ -67,6 +68,7 @@ function pinForm(payload: PinPayload, file?: File | null): FormData {
   form.append('author', payload.author ?? '')
   form.append('text', payload.text ?? '')
   form.append('tags', (payload.tags ?? []).join(','))
+  form.append('people_ids', (payload.people_ids ?? []).join(','))
   if (payload.remove_image) form.append('remove_image', '1')
   if (file) form.append('file', file)
   return form

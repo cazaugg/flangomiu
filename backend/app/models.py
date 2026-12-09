@@ -27,6 +27,12 @@ pin_tag = db.Table(
     db.Column("tag_id", db.Integer, db.ForeignKey("tag.id"), primary_key=True),
 )
 
+pin_people = db.Table(
+    "pin_people",
+    db.Column("pin_id", db.Integer, db.ForeignKey("pin.id"), primary_key=True),
+    db.Column("person_id", db.Integer, db.ForeignKey("person.id"), primary_key=True),
+)
+
 
 class Picture(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -157,16 +163,20 @@ class Tag(db.Model):
 
 class Pin(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    person_id = db.Column(db.Integer, db.ForeignKey("person.id"), nullable=False)
     author = db.Column(db.String(255), default="")
     text = db.Column(db.Text, default="")
     image_id = db.Column(db.Integer, db.ForeignKey("picture.id"), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
 
-    person = db.relationship("Person")
     image = db.relationship("Picture", foreign_keys=[image_id])
     tags = db.relationship("Tag", secondary=pin_tag, backref="pins", order_by=Tag.name)
+    people = db.relationship(
+        "Person",
+        secondary=pin_people,
+        backref="assigned_pins",
+        order_by="Person.name",
+    )
 
     def to_dict(self):
         return {
@@ -175,7 +185,7 @@ class Pin(db.Model):
             "text": self.text or "",
             "image": self.image.to_dict() if self.image else None,
             "tags": [tag.to_dict() for tag in self.tags],
-            "user": self.person.summary() if self.person else None,
+            "people": [person.to_dict() for person in self.people],
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

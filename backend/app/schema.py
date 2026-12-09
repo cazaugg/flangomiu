@@ -14,6 +14,8 @@ transaction:
 - the old `user` table is dropped
 - the dead legacy `pin.user_id` column is removed — including on
   databases that were already migrated before this cleanup existed
+- the former pin owner moves into `pin_people`, then `pin.person_id` is
+  dropped as well
 
 Fresh databases already match the current models and are left alone.
 """
@@ -41,6 +43,20 @@ CREATE TABLE pin_migrated (
     person_id INTEGER,
     PRIMARY KEY (id),
     FOREIGN KEY(person_id) REFERENCES person (id),
+    FOREIGN KEY(image_id) REFERENCES picture (id)
+)
+"""
+
+# Replacement pin table once the former owner moved into pin_people.
+PIN_TABLE_WITHOUT_PERSON_ID = """
+CREATE TABLE pin_migrated (
+    id INTEGER NOT NULL,
+    author VARCHAR(255),
+    text TEXT,
+    image_id INTEGER,
+    created_at DATETIME,
+    updated_at DATETIME,
+    PRIMARY KEY (id),
     FOREIGN KEY(image_id) REFERENCES picture (id)
 )
 """
@@ -79,6 +95,38 @@ def _drop_dead_pin_user_id(connection) -> None:
     print("schema: dropped legacy pin.user_id column")
 
 
+def _migrate_pin_people(connection) -> None:
+    """Move a legacy pin owner into pin_people, then drop pin.person_id."""
+    if "person_id" not in _columns(connection, "pin"):
+        return
+    connection.execute(
+        text(
+            "INSERT OR IGNORE INTO pin_people (pin_id, person_id) "
+            "SELECT id, person_id FROM pin WHERE person_id IS NOT NULL"
+        )
+    )
+    if sqlite3.sqlite_version_info < DROP_COLUMN_MIN_SQLITE:
+        return
+    try:
+        connection.execute(text("ALTER TABLE pin DROP COLUMN person_id"))
+    except OperationalError as error:
+        if "foreign key definition" not in str(error):
+            raise
+        # The legacy column is part of a FOREIGN KEY definition, which
+        # SQLite refuses to drop. Rebuild the table without it.
+        connection.execute(text(PIN_TABLE_WITHOUT_PERSON_ID))
+        connection.execute(
+            text(
+                "INSERT INTO pin_migrated "
+                "(id, author, text, image_id, created_at, updated_at) "
+                "SELECT id, author, text, image_id, created_at, updated_at FROM pin"
+            )
+        )
+        connection.execute(text("DROP TABLE pin"))
+        connection.execute(text("ALTER TABLE pin_migrated RENAME TO pin"))
+    print("schema: moved pin owners into pin_people and dropped pin.person_id")
+
+
 def _ensure_event_privacy(connection) -> None:
     """Add the private-task columns to databases created before them."""
     event_columns = _columns(connection, "event")
@@ -96,8 +144,9 @@ def ensure_schema(db) -> None:
         _ensure_event_privacy(connection)
 
         if "username" in _columns(connection, "person"):
-            # Already migrated: only the dead column cleanup may be pending.
+            # Already migrated: only the pin cleanup may be pending.
             _drop_dead_pin_user_id(connection)
+            _migrate_pin_people(connection)
             return
 
         # Old database shape: add the account columns to person.
@@ -158,6 +207,7 @@ def ensure_schema(db) -> None:
                 )
 
         _drop_dead_pin_user_id(connection)
+        _migrate_pin_people(connection)
 
         if users:
             # The bootstrap admin account keeps its admin role.

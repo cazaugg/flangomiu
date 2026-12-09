@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { addMonths, endOfDay } from 'date-fns'
 import { useI18n } from 'vue-i18n'
 
 import EventCard from '@/components/events/EventCard.vue'
@@ -10,7 +11,7 @@ import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BasePageHeader from '@/components/ui/BasePageHeader.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import type { EventPayload } from '@/api'
-import { defaultEventTimes } from '@/lib/date'
+import { defaultEventTimes, toDate } from '@/lib/date'
 import { EVENT_KINDS, KIND_META } from '@/lib/kinds'
 import { useAuthStore } from '@/stores/auth'
 import { useEventsStore } from '@/stores/events'
@@ -42,9 +43,18 @@ const filterOptions = computed(() => [
 
 onMounted(() => events.fetchAll(LIST_KINDS.join(',')))
 
-const visible = computed(() =>
-  filter.value === 'all' ? events.items : events.items.filter((item) => item.kind === filter.value),
-)
+const visible = computed(() => {
+  const byKind =
+    filter.value === 'all' ? events.items : events.items.filter((item) => item.kind === filter.value)
+  // Keep the list focused on what is coming up: birthdays further out than a
+  // month are still available in the calendar and person views.
+  const birthdayCutoff = endOfDay(addMonths(new Date(), 1))
+  return byKind.filter((item) => {
+    if (item.kind !== 'event_birthday') return true
+    const start = toDate(item.start)
+    return !start || start <= birthdayCutoff
+  })
+})
 
 function openCreate() {
   editing.value = null

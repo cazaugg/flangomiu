@@ -2,11 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { pinsApi, type PinPayload } from '@/api'
-import type { PinItem, PinUser } from '@/types'
-
-export interface PinFilterUser extends PinUser {
-  count: number
-}
+import type { PinItem } from '@/types'
 
 export interface PinFilterTag {
   name: string
@@ -17,19 +13,6 @@ export const usePinsStore = defineStore('pins', () => {
   const items = ref<PinItem[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
-
-  const users = computed<PinFilterUser[]>(() => {
-    const counts = new Map<number, PinFilterUser>()
-    for (const pin of items.value) {
-      if (!pin.user) continue
-      const entry = counts.get(pin.user.id)
-      if (entry) entry.count += 1
-      else counts.set(pin.user.id, { ...pin.user, count: 1 })
-    }
-    return [...counts.values()].sort(
-      (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'),
-    )
-  })
 
   const tags = computed<PinFilterTag[]>(() => {
     const counts = new Map<string, PinFilterTag>()
@@ -79,7 +62,6 @@ export const usePinsStore = defineStore('pins', () => {
 
   return {
     items,
-    users,
     tags,
     tagSuggestions,
     loading,

@@ -120,9 +120,9 @@ def test_merges_legacy_user_table(tmp_path):
     accounts = {item["account"]["username"]: item["account"]["role"] for item in items if item["account"]}
     assert accounts == {"admin": "admin", "anna": "read"}
 
-    # The pin ownership moved to the person.
+    # The former owner became the pin's assigned person.
     pins = client.get("/api/pins").get_json()["items"]
-    assert pins[0]["user"]["username"] == "admin"
+    assert [person["name"] for person in pins[0]["people"]] == ["admin"]
 
     with application.app_context():
         from sqlalchemy import text
@@ -133,7 +133,7 @@ def test_merges_legacy_user_table(tmp_path):
             columns = {row[1] for row in connection.execute(text("PRAGMA table_info(person)"))}
             assert {"username", "password_hash", "role"} <= columns
             pin_columns = {row[1] for row in connection.execute(text("PRAGMA table_info(pin)"))}
-            assert "person_id" in pin_columns
+            assert "person_id" not in pin_columns
             assert "user_id" not in pin_columns
             tables = {
                 row[0]
@@ -146,7 +146,7 @@ def test_merges_legacy_user_table(tmp_path):
                 text("SELECT name, username, role FROM person WHERE username = 'anna'")
             ).fetchone()
             assert tuple(anna) == ("Anna", "anna", "read")
-            pin_row = connection.execute(text("SELECT person_id FROM pin")).fetchone()
+            pin_row = connection.execute(text("SELECT person_id FROM pin_people")).fetchone()
             admin_id = connection.execute(
                 text("SELECT id FROM person WHERE username = 'admin'")
             ).fetchone()
@@ -281,9 +281,9 @@ def test_drops_dead_user_id_on_already_migrated_db(tmp_path):
     client = application.test_client()
     assert client.post("/api/auth/login", json={"username": "admin", "password": "pw"}).status_code == 200
 
-    # The pin still works and no longer carries the dead column.
+    # The pin still works and no longer carries the dead columns.
     pins = client.get("/api/pins").get_json()["items"]
-    assert pins[0]["user"]["username"] == "admin"
+    assert [person["name"] for person in pins[0]["people"]] == ["Admin"]
 
     with application.app_context():
         from sqlalchemy import text
@@ -292,9 +292,9 @@ def test_drops_dead_user_id_on_already_migrated_db(tmp_path):
 
         with db.engine.connect() as conn:
             columns = {row[1] for row in conn.execute(text("PRAGMA table_info(pin)"))}
-            assert "person_id" in columns
+            assert "person_id" not in columns
             assert "user_id" not in columns
-            assert conn.execute(text("SELECT person_id FROM pin")).fetchone()[0] == 1
+            assert conn.execute(text("SELECT person_id FROM pin_people")).fetchone()[0] == 1
 
     # Running again is a no-op.
     application = create_app(_config(db_path, tmp_path))

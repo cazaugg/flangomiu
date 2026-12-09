@@ -54,7 +54,7 @@ function dayKey(day: Date): string {
         v-for="day in days"
         :key="dayKey(day)"
         type="button"
-        class="flex min-h-[92px] flex-col gap-1 rounded-2xl border p-1.5 text-left transition"
+        class="flex min-h-[60px] flex-col gap-1 rounded-2xl border p-1.5 text-left transition lg:min-h-[92px]"
         :class="[
           isSameMonth(day, month)
             ? 'border-sand-200 bg-white/80'
@@ -76,14 +76,32 @@ function dayKey(day: Date): string {
         <span
           v-for="item in itemsFor(day).slice(0, 3)"
           :key="item.id"
-          class="flex items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+          class="hidden items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium lg:flex"
           :style="{ backgroundColor: kindMeta(item.kind).soft, color: kindMeta(item.kind).color }"
           @click.stop="emit('selectItem', item)"
         >
           <span class="truncate">{{ item.title }}</span>
         </span>
-        <span v-if="itemsFor(day).length > 3" class="px-1.5 text-[10px] text-stone-400">
+        <span v-if="itemsFor(day).length > 3" class="hidden px-1.5 text-[10px] text-stone-500 lg:block">
           +{{ itemsFor(day).length - 3 }} mehr
+        </span>
+        <span
+          v-if="itemsFor(day).length"
+          class="mt-auto flex flex-wrap items-center gap-1 px-0.5 pb-0.5 lg:hidden"
+          aria-hidden="true"
+        >
+          <span
+            v-for="item in itemsFor(day).slice(0, 4)"
+            :key="item.id"
+            class="h-1.5 w-1.5 rounded-full"
+            :style="{ backgroundColor: kindMeta(item.kind).color }"
+          />
+          <span v-if="itemsFor(day).length > 4" class="text-[9px] leading-none text-stone-500">
+            +{{ itemsFor(day).length - 4 }}
+          </span>
+        </span>
+        <span v-if="itemsFor(day).length" class="sr-only">
+          {{ itemsFor(day).length }} Termine
         </span>
       </button>
     </div>

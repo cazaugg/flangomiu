@@ -16,18 +16,20 @@ import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import type { PinPayload } from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import { usePeopleStore } from '@/stores/people'
 import { usePinsStore } from '@/stores/pins'
 import { useUiStore } from '@/stores/ui'
 import type { PinItem } from '@/types'
 
 const { t } = useI18n()
 const auth = useAuthStore()
+const people = usePeopleStore()
 const pins = usePinsStore()
 const ui = useUiStore()
 
 const kind = ref('all')
 const search = ref('')
-const userId = ref('')
+const personId = ref('')
 const tag = ref('')
 
 const formOpen = ref(false)
@@ -36,7 +38,10 @@ const editing = ref<PinItem | null>(null)
 const lightboxOpen = ref(false)
 const lightboxIndex = ref(0)
 
-onMounted(() => pins.fetchAll())
+onMounted(() => {
+  pins.fetchAll()
+  if (!people.items.length) people.fetchAll()
+})
 
 const kindOptions = computed(() => [
   { value: 'all', label: t('common.all') },
@@ -44,28 +49,38 @@ const kindOptions = computed(() => [
   { value: 'images', label: t('pinboard.withImages') },
 ])
 
-const userOptions = computed(() => [
-  { value: '', label: t('pinboard.allUsers') },
-  ...pins.users.map((user) => ({
-    value: String(user.id),
-    label: `${user.name} (${user.count})`,
-  })),
-])
+const personOptions = computed(() => {
+  const counts = new Map<number, number>()
+  for (const pin of pins.items) {
+    for (const person of pin.people) {
+      counts.set(person.id, (counts.get(person.id) ?? 0) + 1)
+    }
+  }
+  return [
+    { value: '', label: t('pinboard.allUsers') },
+    ...people.items.map((person) => ({
+      value: String(person.id),
+      label: `${person.name} (${counts.get(person.id) ?? 0})`,
+    })),
+  ]
+})
 
 const hasFilters = computed(
-  () => Boolean(search.value.trim() || userId.value || tag.value || kind.value !== 'all'),
+  () => Boolean(search.value.trim() || personId.value || tag.value || kind.value !== 'all'),
 )
 
 const visible = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('de')
   return pins.items.filter((pin) => {
-    if (userId.value && pin.user?.id !== Number(userId.value)) return false
+    if (personId.value && !pin.people.some((person) => person.id === Number(personId.value))) {
+      return false
+    }
     if (tag.value && !pin.tags.some((item) => item.name === tag.value)) return false
     if (kind.value === 'text' && pin.image) return false
     if (kind.value === 'images' && !pin.image) return false
     if (query) {
-      const haystack = `${pin.text} ${pin.author}`.toLocaleLowerCase('de')
-      if (!haystack.includes(query)) return false
+      const haystack = `${pin.text} ${pin.author} ${pin.people.map((person) => person.name).join(' ')}`
+      if (!haystack.toLocaleLowerCase('de').includes(query)) return false
     }
     return true
   })
@@ -78,7 +93,7 @@ const lightboxPictures = computed(() =>
 
 function resetFilters() {
   search.value = ''
-  userId.value = ''
+  personId.value = ''
   tag.value = ''
   kind.value = 'all'
 }
@@ -87,8 +102,8 @@ function toggleTag(name: string) {
   tag.value = tag.value === name ? '' : name
 }
 
-function canEdit(pin: PinItem) {
-  return auth.isWriter && pin.user?.id === auth.user?.id
+function canEdit() {
+  return auth.isWriter
 }
 
 function openCreate() {
@@ -147,7 +162,7 @@ function openImage(pin: PinItem) {
           type="search"
           :placeholder="t('pinboard.searchPlaceholder')"
         />
-        <BaseSelect v-model="userId" :options="userOptions" />
+        <BaseSelect v-model="personId" :options="personOptions" />
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -183,7 +198,7 @@ function openImage(pin: PinItem) {
         v-for="pin in visible"
         :key="pin.id"
         :pin="pin"
-        :can-edit="canEdit(pin)"
+        :can-edit="canEdit()"
         @edit="openEdit"
         @remove="remove"
         @tag="toggleTag"
@@ -212,6 +227,7 @@ function openImage(pin: PinItem) {
     <PinForm
       :open="formOpen"
       :initial="editing"
+      :people="people.items"
       :suggestions="pins.tagSuggestions"
       :title="editing ? t('pinboard.edit') : t('pinboard.new')"
       @close="formOpen = false"

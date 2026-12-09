@@ -67,6 +67,9 @@ def login():
     if not person or not person.check_password(password):
         return jsonify({"error": "invalid credentials"}), 401
     session["user_id"] = person.id
+    # Persistent login: the cookie outlives the browser session and expires
+    # after PERMANENT_SESSION_LIFETIME (refreshed on each request).
+    session.permanent = True
     return jsonify({"user": person.to_account_dict()})
 
 

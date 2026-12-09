@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import PasswordForm from '@/components/auth/PasswordForm.vue'
 import BaseAvatar from '@/components/ui/BaseAvatar.vue'
@@ -10,11 +10,22 @@ import { useAuthStore } from '@/stores/auth'
 import { useTasksStore } from '@/stores/tasks'
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const tasks = useTasksStore()
 
 const passwordOpen = ref(false)
+const mobileNav = ref<HTMLElement | null>(null)
+
+function revealActiveNav() {
+  mobileNav.value
+    ?.querySelector<HTMLElement>('[aria-current="page"]')
+    ?.scrollIntoView({ block: 'nearest', inline: 'center' })
+}
+
+onMounted(revealActiveNav)
+watch(() => route.name, revealActiveNav, { flush: 'post' })
 
 const roleLabel = computed(() => {
   if (auth.isAdmin) return t('auth.roleAdmin')
@@ -118,6 +129,7 @@ async function signOut() {
 
     <!-- Mobile bottom nav -->
     <nav
+      ref="mobileNav"
       class="no-scrollbar fixed inset-x-0 bottom-0 z-40 flex items-stretch overflow-x-auto border-t border-sand-200 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       <RouterLink

@@ -1,4 +1,6 @@
 import io
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 
 
 def login(client, username="admin", password="pw"):
@@ -20,6 +22,15 @@ def test_health(client):
 
 def test_write_requires_auth(client):
     assert client.post("/api/events", json={"title": "X"}).status_code == 401
+
+
+def test_login_sets_persistent_cookie(client):
+    cookie = login(client).headers.get("Set-Cookie", "")
+    # A permanent session sets an expiry so the login survives browser
+    # restarts for PERMANENT_SESSION_LIFETIME (default: 30 days).
+    expires = [part for part in cookie.split(";") if part.strip().startswith("Expires=")][0]
+    expiry = parsedate_to_datetime(expires.split("=", 1)[1].strip())
+    assert timedelta(days=29) < expiry - datetime.now(timezone.utc) < timedelta(days=31)
 
 
 def test_viewer_cannot_write(client):
@@ -164,16 +175,23 @@ def test_pin_requires_text_or_image(client):
     assert response.status_code == 400
 
 
-def test_pin_tags_ownership_and_permissions(app, client):
+def test_pin_tags_people_and_permissions(app, client):
     login(client)
+    anna = client.post("/api/people", json={"name": "Anna"}).get_json()["person"]
+    mia = client.post("/api/people", json={"name": "Mia"}).get_json()["person"]
     created = client.post(
         "/api/pins",
-        data={"text": "Wo wir sind, ist vorne.", "author": "Lukas", "tags": "Zitat, Familie, zitat"},
+        data={
+            "text": "Wo wir sind, ist vorne.",
+            "author": "Lukas",
+            "tags": "Zitat, Familie, zitat",
+            "people_ids": f"{anna['id']},{mia['id']}",
+        },
         content_type="multipart/form-data",
     )
     assert created.status_code == 201
     pin = created.get_json()["pin"]
-    assert pin["user"]["username"] == "admin"
+    assert [person["name"] for person in pin["people"]] == ["Anna", "Mia"]
     assert [tag["name"] for tag in pin["tags"]] == ["Familie", "Zitat"]
 
     login(client, "editor")
@@ -183,12 +201,16 @@ def test_pin_tags_ownership_and_permissions(app, client):
         content_type="multipart/form-data",
     ).get_json()["pin"]
     assert [tag["name"] for tag in other["tags"]] == ["Familie"]
-    assert client.put(
+
+    # Every writer may change any pin; there is no owner restriction.
+    edited = client.put(
         f"/api/pins/{pin['id']}",
-        data={"text": "Fremd"},
+        data={"text": "Vom Editor geändert"},
         content_type="multipart/form-data",
-    ).status_code == 403
-    assert client.delete(f"/api/pins/{pin['id']}").status_code == 403
+    )
+    assert edited.status_code == 200
+    assert edited.get_json()["pin"]["text"] == "Vom Editor geändert"
+    assert [person["name"] for person in edited.get_json()["pin"]["people"]] == ["Anna", "Mia"]
 
     login(client, "viewer")
     assert client.get("/api/pins").status_code == 200
@@ -204,10 +226,11 @@ def test_pin_tags_ownership_and_permissions(app, client):
     login(client)
     updated = client.put(
         f"/api/pins/{pin['id']}",
-        data={"text": "Wo wir sind, ist vorne!", "tags": "Erinnerung"},
+        data={"text": "Wo wir sind, ist vorne!", "tags": "Erinnerung", "people_ids": ""},
         content_type="multipart/form-data",
     ).get_json()["pin"]
     assert updated["text"] == "Wo wir sind, ist vorne!"
+    assert updated["people"] == []
     assert [tag["name"] for tag in updated["tags"]] == ["Erinnerung"]
 
     with app.app_context():
@@ -215,6 +238,9 @@ def test_pin_tags_ownership_and_permissions(app, client):
 
         assert Tag.query.filter_by(name="Zitat").first() is None
         assert Tag.query.filter_by(name="Familie").first() is not None
+
+    login(client, "editor")
+    assert client.delete(f"/api/pins/{pin['id']}").status_code == 200
 
 
 def test_pin_image_upload_replace_remove_and_delete(app, client):
@@ -478,7 +504,7 @@ def test_delete_blocked_when_birthday_has_photo(client):
     assert any(item["kind"] == "event_birthday" and item["picture_count"] > 0 for item in items)
 
 
-def test_delete_blocked_when_person_owns_pins(client):
+def test_delete_person_removes_pin_assignments(client):
     login(client)
     person = client.post("/api/people", json={"name": "Mia"}).get_json()["person"]
     client.post(
@@ -488,26 +514,17 @@ def test_delete_blocked_when_person_owns_pins(client):
     login(client, "mia", password="geheim123")
     client.post(
         "/api/pins",
-        data={"text": "Mein Zitat"},
+        data={"text": "Mein Zitat", "people_ids": str(person["id"])},
         content_type="multipart/form-data",
     )
 
     login(client)
-    assert client.delete(f"/api/people/{person['id']}").status_code == 409
-    # The pin keeps its owner and the person stays in the directory.
     pins = client.get("/api/pins").get_json()["items"]
-    assert pins[0]["user"]["username"] == "mia"
-    assert any(item["id"] == person["id"] for item in client.get("/api/people").get_json()["items"])
-
-    # Deactivating the account is the remedy: content stays, login goes.
-    removed = client.delete(f"/api/people/{person['id']}/account")
-    assert removed.status_code == 200
-    assert removed.get_json()["person"]["account"] is None
-    assert removed.get_json()["person"]["has_content"] is True
+    assert [item["name"] for item in pins[0]["people"]] == ["Mia"]
+    # Assignments are labels, not content: the pin survives the deletion.
+    assert client.delete(f"/api/people/{person['id']}").status_code == 200
     pins = client.get("/api/pins").get_json()["items"]
-    # The pin keeps its owner (by name); only the username is gone.
-    assert pins[0]["user"]["name"] == "Mia"
-    assert pins[0]["user"]["username"] is None
+    assert pins[0]["people"] == []
 
 
 def test_people_list_reports_has_content(client):

@@ -35,6 +35,7 @@ const items = ref<EventItem[]>([])
 const loading = ref(false)
 const selectedDay = ref<string | null>(null)
 const formOpen = ref(false)
+const editing = ref<EventItem | null>(null)
 const defaults = ref({
   kind: 'appointment' as StoredEventKind,
   start: '',
@@ -86,10 +87,16 @@ function goToday() {
 }
 
 function selectItem(item: EventItem) {
-  ui.notify(`${kindMeta(item.kind).label}: ${item.title}`)
+  if (!auth.isWriter) {
+    ui.notify(`${kindMeta(item.kind).label}: ${item.title}`)
+    return
+  }
+  editing.value = item
+  formOpen.value = true
 }
 
 function openCreate() {
+  editing.value = null
   defaults.value = {
     kind: 'appointment',
     ...defaultEventTimes(),
@@ -98,11 +105,21 @@ function openCreate() {
   formOpen.value = true
 }
 
+function closeForm() {
+  formOpen.value = false
+  editing.value = null
+}
+
 async function submit(payload: EventPayload) {
   try {
-    await events.create(payload)
-    ui.success('Termin hinzugefügt.')
-    formOpen.value = false
+    if (editing.value) {
+      await events.update(editing.value.id, payload)
+      ui.success('Termin aktualisiert.')
+    } else {
+      await events.create(payload)
+      ui.success('Termin hinzugefügt.')
+    }
+    closeForm()
     await load()
   } catch (error) {
     ui.error((error as Error).message)
@@ -114,7 +131,10 @@ async function submit(payload: EventPayload) {
   <div class="space-y-6">
     <BasePageHeader :title="t('calendar.title')" :subtitle="t('calendar.subtitle')">
       <SegmentedControl v-model="mode" :options="modeOptions" />
-      <BaseButton v-if="auth.isWriter" @click="openCreate">＋ {{ t('calendar.newAppointment') }}</BaseButton>
+      <BaseButton v-if="auth.isWriter" class="whitespace-nowrap" @click="openCreate">
+        ＋ <span class="min-[360px]:hidden">{{ t('calendar.newAppointmentShort') }}</span>
+        <span class="hidden min-[360px]:inline">{{ t('calendar.newAppointment') }}</span>
+      </BaseButton>
     </BasePageHeader>
 
     <BaseCard>
@@ -123,7 +143,11 @@ async function submit(payload: EventPayload) {
           <BaseIconButton label="Vorheriger Monat" @click="shift(-1)">‹</BaseIconButton>
           <BaseIconButton label="Nächster Monat" @click="shift(1)">›</BaseIconButton>
         </div>
-        <h2 class="font-display text-lg font-semibold capitalize text-clay-700">{{ monthLabel }}</h2>
+        <h2
+          class="whitespace-nowrap font-display text-sm font-semibold capitalize text-clay-700 min-[360px]:text-lg"
+        >
+          {{ monthLabel }}
+        </h2>
         <BaseButton variant="ghost" size="sm" @click="goToday">{{ t('calendar.today') }}</BaseButton>
       </div>
 
@@ -158,14 +182,14 @@ async function submit(payload: EventPayload) {
 
     <EventForm
       :open="formOpen"
-      :initial="null"
+      :initial="editing"
       :people="people.items"
-      :title="t('calendar.newAppointment')"
+      :title="editing ? t('calendar.editAppointment') : t('calendar.newAppointment')"
       :default-kind="defaults.kind"
       :default-start="defaults.start"
       :default-stop="defaults.stop"
       :default-people-ids="defaults.people_ids"
-      @close="formOpen = false"
+      @close="closeForm"
       @submit="submit"
     />
   </div>

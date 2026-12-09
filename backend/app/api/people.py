@@ -4,7 +4,7 @@ from flask import Blueprint, g, jsonify, request
 
 from ..birthdays import ensure_birthday_events
 from ..extensions import db
-from ..models import MIN_PASSWORD_LENGTH, ROLES, Person, Pin
+from ..models import MIN_PASSWORD_LENGTH, ROLES, Person
 from .auth import admin_required, login_required, write_required
 
 bp = Blueprint("people", __name__, url_prefix="/api/people")
@@ -44,14 +44,15 @@ def _admin_count():
 def _has_content(person):
     """True when the person carries past content that must survive deletion.
 
-    That is: participation in a real event, an auto-generated birthday that
-    grew into a memory (has photos), or pins on the pinboard. Empty
-    auto-generated birthdays do not count — they are derived data.
+    That is: participation in a real event or an auto-generated birthday that
+    grew into a memory (has photos). Empty auto-generated birthdays do not
+    count — they are derived data. Pin assignments are only labels and are
+    removed with the person instead.
     """
     for event in person.events:
         if event.kind != "event_birthday" or event.pictures:
             return True
-    return Pin.query.filter_by(person_id=person.id).first() is not None
+    return False
 
 
 def _person_payload(person):
@@ -142,6 +143,8 @@ def delete_person(person_id):
     for event in list(person.events):
         if event.kind == "event_birthday":
             db.session.delete(event)
+    for pin in list(person.assigned_pins):
+        pin.people.remove(person)
     db.session.delete(person)
     db.session.commit()
     return jsonify({"ok": True})

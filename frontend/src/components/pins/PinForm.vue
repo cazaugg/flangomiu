@@ -4,17 +4,19 @@ import { useI18n } from 'vue-i18n'
 
 import TagInput from './TagInput.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseChip from '@/components/ui/BaseChip.vue'
 import BaseField from '@/components/ui/BaseField.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
 import ImageUploader from '@/components/images/ImageUploader.vue'
 import type { PinPayload } from '@/api'
-import type { PinItem } from '@/types'
+import type { Person, PinItem } from '@/types'
 
 const props = defineProps<{
   open: boolean
   initial?: PinItem | null
+  people: Person[]
   suggestions?: string[]
   title: string
   submitLabel?: string
@@ -28,6 +30,7 @@ const form = reactive({
   author: '',
   text: '',
   tags: [] as string[],
+  people_ids: [] as number[],
   removeImage: false,
   file: null as File | null,
   preview: null as string | null,
@@ -50,6 +53,7 @@ watch(
     form.author = props.initial?.author ?? ''
     form.text = props.initial?.text ?? ''
     form.tags = props.initial?.tags.map((tag) => tag.name) ?? []
+    form.people_ids = props.initial?.people.map((person) => person.id) ?? []
     form.removeImage = false
     form.file = null
   },
@@ -80,6 +84,12 @@ function removeImage() {
   form.removeImage = Boolean(props.initial?.image)
 }
 
+function togglePerson(id: number) {
+  form.people_ids = form.people_ids.includes(id)
+    ? form.people_ids.filter((value) => value !== id)
+    : [...form.people_ids, id]
+}
+
 function submit() {
   if (!canSubmit.value) return
   emit(
@@ -88,6 +98,7 @@ function submit() {
       author: form.author.trim(),
       text: form.text.trim(),
       tags: form.tags,
+      people_ids: form.people_ids,
       remove_image: form.removeImage,
     },
     form.file,
@@ -112,6 +123,22 @@ function submit() {
 
       <BaseField :label="t('pinboard.tags')" :hint="t('pinboard.tagsHint')">
         <TagInput v-model="form.tags" :suggestions="suggestions" />
+      </BaseField>
+
+      <BaseField :label="t('pinboard.assignedPeople')" :hint="t('pinboard.assignedPeopleHint')">
+        <div class="flex flex-wrap gap-2">
+          <BaseChip
+            v-for="person in people"
+            :key="person.id"
+            :active="form.people_ids.includes(person.id)"
+            @toggle="togglePerson(person.id)"
+          >
+            {{ person.name }}
+          </BaseChip>
+          <span v-if="!people.length" class="text-sm text-stone-400">
+            {{ t('pinboard.noPeople') }}
+          </span>
+        </div>
       </BaseField>
 
       <BaseField :label="t('pinboard.image')" :hint="t('pinboard.imageHint')">

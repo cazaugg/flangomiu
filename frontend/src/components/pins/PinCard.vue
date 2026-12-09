@@ -4,6 +4,7 @@ import { format, parseISO } from 'date-fns'
 import { de } from 'date-fns/locale'
 import { useI18n } from 'vue-i18n'
 
+import BaseAvatar from '@/components/ui/BaseAvatar.vue'
 import type { PinItem } from '@/types'
 
 const props = defineProps<{ pin: PinItem; canEdit?: boolean }>()
@@ -22,6 +23,7 @@ const tilts = ['-rotate-[0.4deg]', 'rotate-[0.35deg]', 'rotate-0', 'rotate-[0.2d
 const accent = computed(() => accents[props.pin.id % accents.length])
 const tilt = computed(() => tilts[props.pin.id % tilts.length])
 const longText = computed(() => props.pin.text.length > 180)
+const assignedNames = computed(() => props.pin.people.map((person) => person.name).join(', '))
 
 const created = computed(() => {
   if (!props.pin.created_at) return ''
@@ -72,11 +74,25 @@ const created = computed(() => {
       </button>
     </div>
 
-    <footer class="mt-4 flex items-center justify-between gap-2 border-t border-sand-200/70 pt-3">
-      <p class="min-w-0 truncate text-[11px] text-stone-400">
-        {{ t('pinboard.pinnedBy', { name: pin.user?.name ?? '?' }) }}
-        <span v-if="created"> · {{ created }}</span>
-      </p>
+    <footer class="mt-4 flex items-start justify-between gap-2 border-t border-sand-200/70 pt-3">
+      <div class="flex min-w-0 flex-1 items-start gap-2">
+        <div v-if="pin.people.length" class="flex shrink-0 -space-x-2">
+          <BaseAvatar
+            v-for="person in pin.people.slice(0, 4)"
+            :key="person.id"
+            :name="person.name"
+            :src="person.picture?.url"
+            size="sm"
+          />
+        </div>
+        <p class="min-w-0 text-[11px] leading-relaxed text-stone-500">
+          <span v-if="pin.people.length">
+            {{ t('pinboard.assignedTo', { names: assignedNames }) }}
+          </span>
+          <span v-if="pin.people.length && created"> · </span>
+          <span v-if="created">{{ created }}</span>
+        </p>
+      </div>
       <div v-if="canEdit" class="flex shrink-0 gap-1">
         <button
           type="button"

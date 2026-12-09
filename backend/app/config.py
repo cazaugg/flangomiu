@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 
 BASE_DIR = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
 REPO_DIR = os.path.dirname(BASE_DIR)
@@ -66,6 +67,12 @@ class Config:
 
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", IS_PRODUCTION)
+
+    # Login persistence: with a permanent session the cookie survives browser
+    # restarts and is refreshed on each request (sliding window).
+    SESSION_LIFETIME_DAYS = int(os.environ.get("SESSION_LIFETIME_DAYS", "30"))
+    PERMANENT_SESSION_LIFETIME = timedelta(days=SESSION_LIFETIME_DAYS)
+
     PREFERRED_URL_SCHEME = "https" if IS_PRODUCTION else "http"
 
     # Trust one reverse proxy hop (Coolify/Traefik) for scheme and client IP.

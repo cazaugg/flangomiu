@@ -57,19 +57,13 @@ export interface Tag {
   name: string
 }
 
-export interface PinUser {
-  id: number
-  username: string
-  name: string
-}
-
 export interface PinItem {
   id: number
   author: string
   text: string
   image: Picture | null
   tags: Tag[]
-  user: PinUser | null
+  people: Person[]
   created_at: string | null
   updated_at: string | null
 }
