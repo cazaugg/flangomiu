@@ -53,6 +53,11 @@ const router = createRouter({
     { path: '/people', name: 'people', component: () => import('@/views/PeopleView.vue') },
     { path: '/calendar', name: 'calendar', component: () => import('@/views/CalendarView.vue') },
     { path: '/tasks', name: 'tasks', component: () => import('@/views/TasksView.vue') },
+    {
+      path: '/shopping',
+      name: 'shopping',
+      component: () => import('@/views/ShoppingView.vue'),
+    },
     { path: '/:pathMatch(.*)*', redirect: { name: 'dashboard' } },
   ],
 })

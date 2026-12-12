@@ -52,6 +52,39 @@ export interface EventItem {
   pictures: Picture[]
 }
 
+export interface ShoppingList {
+  id: number
+  name: string
+  position: number
+  item_count: number
+  open_count: number
+  template_count: number
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface ShoppingItem {
+  id: number
+  list_id: number
+  list_name: string
+  name: string
+  quantity: string
+  note: string
+  position: number
+  is_done: boolean
+  is_regular: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface ShoppingTemplate {
+  id: number
+  list_id: number
+  list_name: string
+  name: string
+  created_at: string | null
+}
+
 export interface Tag {
   id: number
   name: string

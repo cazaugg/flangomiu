@@ -249,3 +249,84 @@ class Knowledge(db.Model):
             data["content"] = self.content or ""
             data["subject"] = self.subject.to_dict() if self.subject else None
         return data
+
+
+class ShoppingList(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False)
+    position = db.Column(db.Integer, default=0, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+    items = db.relationship(
+        "ShoppingItem",
+        backref="shopping_list",
+        cascade="all, delete-orphan",
+        order_by="ShoppingItem.position",
+    )
+    templates = db.relationship(
+        "ShoppingTemplate",
+        backref="shopping_list",
+        cascade="all, delete-orphan",
+        order_by="ShoppingTemplate.name",
+    )
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "position": self.position or 0,
+            "item_count": len(self.items),
+            "open_count": sum(1 for item in self.items if not item.is_done),
+            "template_count": len(self.templates),
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class ShoppingItem(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    list_id = db.Column(
+        db.Integer, db.ForeignKey("shopping_list.id"), nullable=False
+    )
+    name = db.Column(db.String(255), nullable=False)
+    quantity = db.Column(db.String(80), default="")
+    note = db.Column(db.Text, default="")
+    position = db.Column(db.Integer, default=0, nullable=False)
+    is_done = db.Column(db.Boolean, default=False, nullable=False)
+    is_regular = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "list_id": self.list_id,
+            "list_name": self.shopping_list.name if self.shopping_list else "",
+            "name": self.name,
+            "quantity": self.quantity or "",
+            "note": self.note or "",
+            "position": self.position or 0,
+            "is_done": bool(self.is_done),
+            "is_regular": bool(self.is_regular),
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class ShoppingTemplate(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    list_id = db.Column(
+        db.Integer, db.ForeignKey("shopping_list.id"), nullable=False
+    )
+    name = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "list_id": self.list_id,
+            "list_name": self.shopping_list.name if self.shopping_list else "",
+            "name": self.name,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }

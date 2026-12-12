@@ -6,6 +6,9 @@ import type {
   Person,
   Picture,
   PinItem,
+  ShoppingItem,
+  ShoppingList,
+  ShoppingTemplate,
   Subject,
   User,
   UserRole,
@@ -34,6 +37,25 @@ export interface EventPayload {
   cover_picture_id?: number | null
   people_ids?: number[]
   picture_ids?: number[]
+}
+
+export interface ShoppingListPayload {
+  name?: string
+}
+
+export interface ShoppingItemPayload {
+  list_id?: number
+  name?: string
+  quantity?: string
+  note?: string
+  is_done?: boolean
+  is_regular?: boolean
+}
+
+export interface ShoppingBundle {
+  lists: ShoppingList[]
+  items: ShoppingItem[]
+  templates: ShoppingTemplate[]
 }
 
 export interface PersonPayload {
@@ -129,6 +151,36 @@ export const tasksApi = {
   update: (id: number | string, payload: EventPayload) =>
     api.put<{ task: EventItem }>(`/tasks/${id}`, payload),
   remove: (id: number | string) => api.del<{ ok: boolean }>(`/tasks/${id}`),
+}
+
+export const shoppingApi = {
+  bundle: () => api.get<ShoppingBundle>('/shopping'),
+  createList: (payload: ShoppingListPayload) =>
+    api.post<{ list: ShoppingList }>('/shopping/lists', payload),
+  updateList: (id: number, payload: ShoppingListPayload) =>
+    api.put<{ list: ShoppingList }>(`/shopping/lists/${id}`, payload),
+  removeList: (id: number) => api.del<{ ok: boolean }>(`/shopping/lists/${id}`),
+  reorderLists: (listIds: number[]) =>
+    api.put<{ lists: ShoppingList[] }>('/shopping/lists/order', { list_ids: listIds }),
+  createItem: (payload: ShoppingItemPayload) =>
+    api.post<{ item: ShoppingItem; template: ShoppingTemplate | null }>(
+      '/shopping/items',
+      payload,
+    ),
+  updateItem: (id: number, payload: ShoppingItemPayload) =>
+    api.put<{ item: ShoppingItem; template: ShoppingTemplate | null }>(
+      `/shopping/items/${id}`,
+      payload,
+    ),
+  removeItem: (id: number) => api.del<{ ok: boolean }>(`/shopping/items/${id}`),
+  reorderItems: (listId: number, itemIds: number[]) =>
+    api.put<{ items: ShoppingItem[] }>('/shopping/items/order', {
+      list_id: listId,
+      item_ids: itemIds,
+    }),
+  templates: (listId?: number) =>
+    api.get<{ items: ShoppingTemplate[] }>(`/shopping/templates${qs({ list_id: listId })}`),
+  removeTemplate: (id: number) => api.del<{ ok: boolean }>(`/shopping/templates/${id}`),
 }
 
 export const calendarApi = {

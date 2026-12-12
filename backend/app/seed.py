@@ -5,7 +5,19 @@ from flask import current_app
 
 from .extensions import db
 from .media import make_thumbnail
-from .models import Event, Knowledge, Person, Picture, Pin, Subject, Tag, picture_event
+from .models import (
+    Event,
+    Knowledge,
+    Person,
+    Picture,
+    Pin,
+    ShoppingItem,
+    ShoppingList,
+    ShoppingTemplate,
+    Subject,
+    Tag,
+    picture_event,
+)
 
 
 def _make_picture(key, color, name, caption):
@@ -48,6 +60,89 @@ def _set_positions(event, pictures):
             )
             .values(position=index)
         )
+
+
+def seed_shopping():
+    """Add demo shopping data when the shopping tables are still empty.
+
+    Safe to run on an existing database: it never touches other modules and
+    does nothing once at least one list exists.
+    """
+    if ShoppingList.query.first():
+        print("Shopping demo data already exists, skipping.")
+        return
+
+    groceries = ShoppingList(name="Einkaufsliste", position=0)
+    purchases = ShoppingList(name="Anschaffungen", position=1)
+    db.session.add_all([groceries, purchases])
+    db.session.flush()
+
+    db.session.add_all(
+        [
+            ShoppingItem(
+                list_id=groceries.id,
+                name="Milch",
+                quantity="2 l",
+                position=0,
+                is_regular=True,
+            ),
+            ShoppingItem(
+                list_id=groceries.id,
+                name="Brot",
+                quantity="1 Laib",
+                position=1,
+                is_regular=True,
+            ),
+            ShoppingItem(
+                list_id=groceries.id,
+                name="Äpfel",
+                quantity="1 kg",
+                position=2,
+            ),
+            ShoppingItem(
+                list_id=groceries.id,
+                name="Spülmittel",
+                quantity="1 Flasche",
+                position=3,
+            ),
+            ShoppingItem(
+                list_id=groceries.id,
+                name="Kaffee",
+                quantity="500 g",
+                position=4,
+                is_regular=True,
+                is_done=True,
+            ),
+            ShoppingItem(
+                list_id=purchases.id,
+                name="Fahrradhelm für Mia",
+                note="Grösse M, am besten im Fachgeschäft anprobieren.",
+                position=0,
+            ),
+            ShoppingItem(
+                list_id=purchases.id,
+                name="Neue Kaffeemaschine",
+                note="Ersatz für das alte Modell.",
+                position=1,
+            ),
+            ShoppingItem(
+                list_id=purchases.id,
+                name="Gartenstühle",
+                note="Zwei wetterfeste Stühle für die Terrasse.",
+                position=2,
+                is_done=True,
+            ),
+            ShoppingTemplate(list_id=groceries.id, name="Milch"),
+            ShoppingTemplate(list_id=groceries.id, name="Brot"),
+            ShoppingTemplate(list_id=groceries.id, name="Eier"),
+            ShoppingTemplate(list_id=groceries.id, name="Kaffee"),
+            ShoppingTemplate(list_id=groceries.id, name="Spülmittel"),
+            ShoppingTemplate(list_id=purchases.id, name="Batterien"),
+            ShoppingTemplate(list_id=purchases.id, name="Kaffeefilter"),
+        ]
+    )
+    db.session.commit()
+    print("Seeded shopping demo data.")
 
 
 def seed():
@@ -367,6 +462,9 @@ Das NAS sichert die Fotos jeden Sonntag auf die externe Platte.
         ]
     )
     db.session.commit()
+
+    # --- Shopping ----------------------------------------------------------
+    seed_shopping()
 
     # Real birthday events for the current year.
     from .birthdays import ensure_birthday_events

@@ -18,6 +18,12 @@ const tasks = useTasksStore()
 const passwordOpen = ref(false)
 const mobileNav = ref<HTMLElement | null>(null)
 
+// Shopping benefits from a wider canvas: its cards show many actions
+// and item names, while the other views stay at the calmer reading width.
+const mainWidthClass = computed(() =>
+  route.name === 'shopping' ? 'max-w-7xl' : 'max-w-4xl',
+)
+
 function revealActiveNav() {
   mobileNav.value
     ?.querySelector<HTMLElement>('[aria-current="page"]')
@@ -41,6 +47,7 @@ const nav = computed(() => [
   { name: 'people', label: t('nav.people'), icon: '👪' },
   { name: 'calendar', label: t('nav.calendar'), icon: '🗓️' },
   { name: 'tasks', label: t('nav.tasks'), icon: '✓', badge: tasks.openCount },
+  { name: 'shopping', label: t('nav.shopping'), icon: '🛒' },
 ])
 
 async function signOut() {
@@ -122,7 +129,10 @@ async function signOut() {
     </header>
 
     <div class="md:pl-72">
-      <main class="mx-auto w-full max-w-4xl px-4 pb-28 pt-6 md:px-10 md:pb-16 md:pt-10">
+      <main
+        class="mx-auto w-full px-4 pb-28 pt-6 md:px-10 md:pb-16 md:pt-10"
+        :class="mainWidthClass"
+      >
         <slot />
       </main>
     </div>

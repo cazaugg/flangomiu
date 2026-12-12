@@ -6,6 +6,7 @@ from .knowledge import bp as knowledge_bp
 from .people import bp as people_bp
 from .pictures import bp as pictures_bp
 from .pins import bp as pins_bp
+from .shopping import bp as shopping_bp
 from .tasks import bp as tasks_bp
 
 BLUEPRINTS = [
@@ -18,4 +19,5 @@ BLUEPRINTS = [
     pictures_bp,
     pins_bp,
     knowledge_bp,
+    shopping_bp,
 ]

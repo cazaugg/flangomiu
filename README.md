@@ -12,6 +12,7 @@ Features
 - Personen: Freunde und Familie, Geburtstage und Jubiläen
 - Kalender: Termine, Feste und Ausflüge, primär zur Planung
 - Aufgaben: Pflichten und Notwendiges
+- Einkaufen: frei anlegbare Listen mit Stammartikeln, Reihenfolge und Erledigt-Status
 
 ## Database
 
@@ -27,6 +28,9 @@ Database and code (frontend and backend) in english
 - pin_tag: join
 - subject: name, description, position
 - knowledge: subject_id, title, content (Markdown)
+- shopping_list: name, position
+- shopping_item: list_id, name, quantity, note, position, is_done, is_regular
+- shopping_template: list_id, name (Stammartikel)
 
 ### Event kinds
 
@@ -47,6 +51,7 @@ Database and code (frontend and backend) in english
 - /api/tasks
 - /api/pins
 - /api/knowledge
+- /api/shopping
 
 ## Techstack
 
