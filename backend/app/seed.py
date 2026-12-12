@@ -200,6 +200,38 @@ def seed():
             stop_date_time=now + timedelta(days=2, hours=18),
             people=[anna],
         ),
+        Event(
+            title="Fahrräder serviceieren",
+            kind="task",
+            description="Ketten ölen, Bremsen prüfen und Reifendruck kontrollieren. Mia hilft beim Schloss.",
+            start_date_time=now + timedelta(days=4, hours=9),
+            stop_date_time=now + timedelta(days=4, hours=12),
+            people=[lukas, mia],
+        ),
+        Event(
+            title="Steuerunterlagen sortieren",
+            kind="task",
+            description="Belege scannen und im NAS unter /admin/steuern ablegen. Frist: Ende Monat.",
+            start_date_time=now + timedelta(days=9, hours=18),
+            stop_date_time=now + timedelta(days=9, hours=20),
+            people=[lukas, anna],
+        ),
+        Event(
+            title="Geburtstagsparty für Noah planen",
+            kind="task",
+            description="Einladungen verschicken, Kuchen backen und eine Schatzsuche im Garten vorbereiten.",
+            start_date_time=now + timedelta(days=14, hours=14),
+            stop_date_time=now + timedelta(days=14, hours=18),
+            people=[anna, lukas, omi],
+        ),
+        Event(
+            title="Weihnachtsbaum aufgestellt",
+            kind="task",
+            description="Vom Hof beim Landi geholt und gemeinsam geschmückt — die Kugeln aus Omas alter Kiste.",
+            start_date_time=now - timedelta(days=3, hours=15),
+            stop_date_time=now - timedelta(days=3, hours=18),
+            people=[lukas, mia, noah],
+        ),
     ]
 
     db.session.add_all([umzug_event, mia_fest, ferien, weihnacht, zoo, garten, *appointments, *tasks])
