@@ -23,6 +23,39 @@ def test_health(client):
     assert client.get("/api/health").status_code == 200
 
 
+def test_version_is_public(client):
+    response = client.get("/api/version")
+    assert response.status_code == 200
+    data = response.get_json()
+    assert set(data) == {"version", "commit"}
+    assert data["version"]
+    assert data["commit"]
+
+
+def test_version_reports_configured_build_info(app, client):
+    app.config["APP_VERSION"] = "1.2.3"
+    app.config["GIT_SHA"] = "abc1234"
+    assert client.get("/api/version").get_json() == {
+        "version": "1.2.3",
+        "commit": "abc1234",
+    }
+
+
+def test_version_env_overrides(monkeypatch):
+    from app import config
+
+    monkeypatch.setenv("APP_VERSION", "2.0.0")
+    monkeypatch.setenv("GIT_SHA", "deadbeef")
+    assert config._app_version() == "2.0.0"
+    assert config._git_sha() == "deadbeef"
+    monkeypatch.delenv("APP_VERSION")
+    monkeypatch.delenv("GIT_SHA")
+    with open(os.path.join(config.REPO_DIR, "VERSION"), encoding="utf-8") as fh:
+        expected_version = fh.read().strip()
+    assert config._app_version() == expected_version
+    assert config._git_sha() == "unknown"
+
+
 def test_write_requires_auth(client):
     assert client.post("/api/events", json={"title": "X"}).status_code == 401
 

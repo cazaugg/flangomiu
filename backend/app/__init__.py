@@ -194,6 +194,15 @@ def create_app(config_object=Config):
     def health():
         return jsonify({"status": "ok"})
 
+    @app.get("/api/version")
+    def version():
+        return jsonify(
+            {
+                "version": app.config.get("APP_VERSION") or "0.0.0-dev",
+                "commit": app.config.get("GIT_SHA") or "unknown",
+            }
+        )
+
     _register_frontend(app)
 
     with app.app_context():

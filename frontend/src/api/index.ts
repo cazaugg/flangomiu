@@ -99,6 +99,10 @@ function pinForm(payload: PinPayload, file?: File | null): FormData {
   return form
 }
 
+export const versionApi = {
+  get: () => api.get<{ version: string; commit: string }>('/version'),
+}
+
 export const authApi = {
   me: () => api.get<{ user: User | null; immich?: { enabled: boolean } }>('/auth/me'),
   login: (username: string, password: string) =>

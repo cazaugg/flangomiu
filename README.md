@@ -52,6 +52,10 @@ Database and code (frontend and backend) in english
 - /api/pins
 - /api/knowledge
 - /api/shopping
+- /api/health
+- /api/version (öffentlich: `version` und `commit`)
+
+Versionshistorie: [CHANGELOG.md](CHANGELOG.md)
 
 ## Techstack
 
@@ -132,6 +136,15 @@ cd backend
 uv run pytest
 ```
 
+### Versionierung
+
+Die App-Version wird zentral in `VERSION` im Repo-Root gepflegt. Für ein Release
+dort die Version erhöhen, in `CHANGELOG.md` den Abschnitt `Unreleased` unter die
+neue Version mit Datum verschieben und ein Git-Tag setzen. Die
+`package.json`-Dateien und `backend/pyproject.toml` sind private
+Platzhalter (`0.0.0`) und werden nicht mitgezählt; im Docker-Build können
+`APP_VERSION` und `GIT_SHA` die Werte überschreiben.
+
 ### Frontend (Vue 3 + Vite + Tailwind)
 
 ```bash
@@ -182,6 +195,12 @@ sudo chown -R 10001:10001 /data/flagomiu
    - optional `MAX_UPLOAD_MB` (Standard 32)
    - optional `IMMICH_URL` / `IMMICH_API_KEY` bzw. `IMMICH_API_KEY_FILE` für
      die Immich-Integration (siehe unten)
+   - optional Build-Args `APP_VERSION` / `GIT_SHA` (oder gleichnamige
+     Runtime-Env-Vars) für `GET /api/version`; ohne `APP_VERSION` gilt die
+     Version aus der `VERSION`-Datei im Repo-Root, ohne `GIT_SHA` steht dort
+     `unknown`. Die `docker-compose.yml` setzt keine Build-Args; für einen
+     Commit-Hash z. B. `GIT_SHA=$(git rev-parse --short HEAD) docker compose
+     build` oder in Coolify als Build-Arg setzen.
 7. Deployen. Beim ersten Start werden Tabellen und Admin-Account automatisch
    angelegt; Demo-Daten werden **nicht** eingespielt.
 

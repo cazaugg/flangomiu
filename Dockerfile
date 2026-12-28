@@ -36,14 +36,20 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --python /usr/local/bin/python3
 
 COPY backend/ ./
+COPY VERSION /app/VERSION
 COPY --from=frontend /build/dist /app/frontend/dist
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 0755 /usr/local/bin/entrypoint.sh \
     && chown -R 10001:10001 /app
 
+ARG APP_VERSION=
+ARG GIT_SHA=unknown
+
 ENV PATH="/opt/venv/bin:$PATH" \
-    HOME=/app
+    HOME=/app \
+    APP_VERSION=${APP_VERSION} \
+    GIT_SHA=${GIT_SHA}
 
 USER app
 EXPOSE 8100

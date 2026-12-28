@@ -39,6 +39,26 @@ def _secret_key() -> str:
     return "dev-secret-change-me"
 
 
+def _app_version() -> str:
+    """Release version from APP_VERSION or the repository's VERSION file."""
+    value = (os.environ.get("APP_VERSION") or "").strip()
+    if value:
+        return value
+    try:
+        with open(os.path.join(REPO_DIR, "VERSION"), encoding="utf-8") as fh:
+            version = fh.read().strip()
+        if version:
+            return version
+    except OSError:
+        pass
+    return "0.0.0-dev"
+
+
+def _git_sha() -> str:
+    """Commit hash supplied at build/runtime; 'unknown' when absent."""
+    return (os.environ.get("GIT_SHA") or "").strip() or "unknown"
+
+
 def _immich_url() -> str:
     """Base URL of the Immich instance, without trailing slash or /api.
 
@@ -67,6 +87,8 @@ def _immich_api_key() -> str:
 class Config:
     APP_ENV = APP_ENV
     IS_PRODUCTION = IS_PRODUCTION
+    APP_VERSION = _app_version()
+    GIT_SHA = _git_sha()
 
     SECRET_KEY = _secret_key()
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL") or (

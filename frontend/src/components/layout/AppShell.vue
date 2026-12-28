@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import PasswordForm from '@/components/auth/PasswordForm.vue'
 import BaseAvatar from '@/components/ui/BaseAvatar.vue'
 import BaseIconButton from '@/components/ui/BaseIconButton.vue'
+import { versionApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useTasksStore } from '@/stores/tasks'
 
@@ -17,6 +18,16 @@ const tasks = useTasksStore()
 
 const passwordOpen = ref(false)
 const mobileNav = ref<HTMLElement | null>(null)
+const versionInfo = ref<{ version: string; commit: string } | null>(null)
+
+const versionLabel = computed(() => {
+  if (!versionInfo.value) return ''
+  const commit =
+    versionInfo.value.commit && versionInfo.value.commit !== 'unknown'
+      ? ` · ${versionInfo.value.commit.slice(0, 7)}`
+      : ''
+  return `Flangomiu App Version v${versionInfo.value.version}${commit}`
+})
 
 // Shopping benefits from a wider canvas: its cards show many actions
 // and item names, while the other views stay at the calmer reading width.
@@ -30,7 +41,17 @@ function revealActiveNav() {
     ?.scrollIntoView({ block: 'nearest', inline: 'center' })
 }
 
-onMounted(revealActiveNav)
+onMounted(() => {
+  revealActiveNav()
+  versionApi
+    .get()
+    .then((info) => {
+      versionInfo.value = info
+    })
+    .catch(() => {
+      // Version info is optional; keep the footer hidden when unavailable.
+    })
+})
 watch(() => route.name, revealActiveNav, { flush: 'post' })
 
 const roleLabel = computed(() => {
@@ -60,7 +81,7 @@ async function signOut() {
   <div class="min-h-dvh">
     <!-- Desktop sidebar -->
     <aside
-      class="fixed inset-y-0 left-0 z-40 hidden w-72 flex-col border-r border-sand-200/70 bg-white/60 px-5 py-8 backdrop-blur md:flex"
+      class="fixed inset-y-0 left-0 z-40 hidden w-72 flex-col border-r border-sand-200/70 bg-white/60 px-5 pb-3 pt-8 backdrop-blur md:flex"
     >
       <RouterLink :to="{ name: 'dashboard' }" class="mb-10 flex items-center gap-3 px-2">
         <span
@@ -106,6 +127,13 @@ async function signOut() {
           <BaseIconButton :label="t('common.logout')" @click="signOut">⎋</BaseIconButton>
         </div>
       </div>
+
+      <p
+        v-if="versionLabel"
+        class="mt-2 pr-1 text-right text-[10px] text-stone-400/60 transition hover:text-stone-400"
+      >
+        {{ versionLabel }}
+      </p>
     </aside>
 
     <!-- Mobile top bar -->
@@ -134,6 +162,12 @@ async function signOut() {
         :class="mainWidthClass"
       >
         <slot />
+        <p
+          v-if="versionLabel"
+          class="pt-10 text-center text-[10px] text-stone-400/60 transition hover:text-stone-400 md:hidden"
+        >
+          {{ versionLabel }}
+        </p>
       </main>
     </div>
 
