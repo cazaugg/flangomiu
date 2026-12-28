@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import { immichApi } from '@/api'
 import type { ImmichAsset } from '@/types'
 
-const props = withDefaults(defineProps<{ open: boolean; single?: boolean; title?: string }>(), {
-  single: false,
-  title: '',
-})
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    single?: boolean
+    title?: string
+    defaultFrom?: string
+    defaultTo?: string
+  }>(),
+  { single: false, title: '', defaultFrom: '', defaultTo: '' },
+)
 const emit = defineEmits<{ close: []; select: [string[]] }>()
 
 const { t } = useI18n()
@@ -28,8 +33,8 @@ const loadingMore = ref(false)
 const error = ref('')
 const selected = ref<string[]>([])
 const failed = ref<Record<string, boolean>>({})
-const year = ref('')
-const month = ref('')
+const from = ref('')
+const to = ref('')
 const appliedFrom = ref('')
 const appliedTo = ref('')
 const scrollContainer = ref<HTMLElement | null>(null)
@@ -37,58 +42,26 @@ const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
 let requestSeq = 0
 
-const currentYear = new Date().getFullYear()
-const yearOptions = computed(() => [
-  { value: '', label: t('immich.allYears') },
-  ...Array.from({ length: currentYear - 1950 + 1 }, (_, index) => {
-    const value = String(currentYear - index)
-    return { value, label: value }
-  }),
-])
-const monthKeys = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-const monthOptions = computed(() => [
-  { value: '', label: t('immich.allMonths') },
-  ...monthKeys.map((key, index) => ({
-    value: String(index + 1),
-    label: t(`immich.months.${key}`),
-  })),
-])
-
-function pad2(value: number): string {
-  return String(value).padStart(2, '0')
-}
-
-function selectedRange(): { from: string; to: string } {
-  if (!year.value) return { from: '', to: '' }
-  const y = Number(year.value)
-  if (month.value) {
-    const m = Number(month.value)
-    const lastDay = new Date(y, m, 0).getDate()
-    return {
-      from: `${y}-${pad2(m)}-01`,
-      to: `${y}-${pad2(m)}-${pad2(lastDay)}`,
-    }
-  }
-  return { from: `${y}-01-01`, to: `${y}-12-31` }
-}
-
 function applyDateFilter() {
-  const { from, to } = selectedRange()
-  if (from === appliedFrom.value && to === appliedTo.value) return
-  appliedFrom.value = from
-  appliedTo.value = to
+  if (from.value === appliedFrom.value && to.value === appliedTo.value) return
+  appliedFrom.value = from.value
+  appliedTo.value = to.value
   fetchPage(1, true)
 }
 
-function setYear(value: string | undefined) {
-  year.value = value ?? ''
-  if (!year.value) month.value = ''
+function setFrom(value: string | number | null | undefined) {
+  from.value = value == null ? '' : String(value)
   applyDateFilter()
 }
 
-function setMonth(value: string | undefined) {
-  if (!year.value) return
-  month.value = value ?? ''
+function setTo(value: string | number | null | undefined) {
+  to.value = value == null ? '' : String(value)
+  applyDateFilter()
+}
+
+function clearDateFilter() {
+  from.value = ''
+  to.value = ''
   applyDateFilter()
 }
 
@@ -160,10 +133,10 @@ function reset() {
   requestSeq += 1
   query.value = ''
   appliedQuery.value = ''
-  year.value = ''
-  month.value = ''
-  appliedFrom.value = ''
-  appliedTo.value = ''
+  from.value = props.defaultFrom || ''
+  to.value = props.defaultTo || ''
+  appliedFrom.value = from.value
+  appliedTo.value = to.value
   items.value = []
   page.value = 1
   hasMore.value = false
@@ -219,24 +192,26 @@ function markFailed(assetId: string) {
         </BaseButton>
       </form>
 
-      <div class="grid grid-cols-2 gap-2">
-        <label class="block space-y-1">
-          <span class="text-xs text-stone-500">{{ t('immich.year') }}</span>
-          <BaseSelect
-            :model-value="year"
-            :options="yearOptions"
-            @update:model-value="setYear"
-          />
-        </label>
-        <label class="block space-y-1">
-          <span class="text-xs text-stone-500">{{ t('immich.month') }}</span>
-          <BaseSelect
-            :model-value="month"
-            :options="monthOptions"
-            :disabled="!year"
-            @update:model-value="setMonth"
-          />
-        </label>
+      <div class="flex items-end gap-2">
+        <div class="grid flex-1 grid-cols-2 gap-2">
+          <label class="block space-y-1">
+            <span class="text-xs text-stone-500">{{ t('immich.from') }}</span>
+            <BaseInput :model-value="from" type="date" @update:model-value="setFrom" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-xs text-stone-500">{{ t('immich.to') }}</span>
+            <BaseInput :model-value="to" type="date" @update:model-value="setTo" />
+          </label>
+        </div>
+        <BaseButton
+          v-if="from || to"
+          variant="ghost"
+          size="sm"
+          class="mb-0.5 shrink-0"
+          @click="clearDateFilter"
+        >
+          {{ t('immich.clearFilter') }}
+        </BaseButton>
       </div>
 
       <div v-if="loading" class="flex justify-center py-10">

@@ -5,8 +5,14 @@ import { useI18n } from 'vue-i18n'
 import ImmichPicker from './ImmichPicker.vue'
 
 const props = withDefaults(
-  defineProps<{ busy?: boolean; immich?: boolean; immichSingle?: boolean }>(),
-  { busy: false, immich: false, immichSingle: false },
+  defineProps<{
+    busy?: boolean
+    immich?: boolean
+    immichSingle?: boolean
+    immichFrom?: string
+    immichTo?: string
+  }>(),
+  { busy: false, immich: false, immichSingle: false, immichFrom: '', immichTo: '' },
 )
 const emit = defineEmits<{ files: [File[]]; immich: [string[]] }>()
 
@@ -86,6 +92,8 @@ function onImmich(assetIds: string[]) {
       v-if="props.immich"
       :open="immichOpen"
       :single="props.immichSingle"
+      :default-from="props.immichFrom"
+      :default-to="props.immichTo"
       @close="immichOpen = false"
       @select="onImmich"
     />

@@ -13,7 +13,7 @@ import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import KindBadge from '@/components/ui/KindBadge.vue'
 import { eventsApi, picturesApi, type EventPayload } from '@/api'
-import { formatRange } from '@/lib/date'
+import { formatRange, toDateInput } from '@/lib/date'
 import { useAuthStore } from '@/stores/auth'
 import { usePeopleStore } from '@/stores/people'
 import { useUiStore } from '@/stores/ui'
@@ -35,6 +35,8 @@ const eventId = computed(() => route.params.id as string)
 const when = computed(() =>
   event.value ? formatRange(event.value.start, event.value.stop, event.value.all_day) : '',
 )
+const immichFrom = computed(() => toDateInput(event.value?.start))
+const immichTo = computed(() => toDateInput(event.value?.stop) || immichFrom.value)
 
 async function load() {
   loading.value = true
@@ -211,6 +213,8 @@ async function removeEvent() {
           v-if="auth.isWriter"
           :busy="uploading"
           :immich="auth.canUseImmich"
+          :immich-from="immichFrom"
+          :immich-to="immichTo"
           @files="upload"
           @immich="importFromImmich"
         />

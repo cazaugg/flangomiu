@@ -4,6 +4,19 @@ All notable changes to Flangomiu are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- Image lightbox zooming with mouse wheel, pinch, double-click, drag-to-pan,
+  toolbar controls, and keyboard shortcuts.
+
+### Changed
+
+- Immich picker now uses a from/to date filter instead of month/year selects,
+  defaults to the event's dates on event pages, and includes a clear-filter
+  action.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
