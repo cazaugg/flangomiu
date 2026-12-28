@@ -10,15 +10,25 @@ import type { EventItem } from '@/types'
 const props = defineProps<{ items: EventItem[] }>()
 const emit = defineEmits<{ selectItem: [EventItem] }>()
 
+const UNDATED = 8640000000000
+
 const groups = computed(() => {
   const map = new Map<string, { date: Date; items: EventItem[] }>()
   for (const item of props.items) {
     const date = toDate(item.start)
     const key = date ? format(date, 'yyyy-MM-dd') : 'none'
-    if (!map.has(key)) map.set(key, { date: date ?? new Date(8640000000000), items: [] })
+    if (!map.has(key)) map.set(key, { date: date ?? new Date(UNDATED), items: [] })
     map.get(key)!.items.push(item)
   }
-  return [...map.values()].sort((a, b) => a.date.getTime() - b.date.getTime())
+  for (const group of map.values()) {
+    group.items.sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
+  }
+  return [...map.values()].sort((a, b) => {
+    const aUndated = a.date.getTime() === UNDATED
+    const bUndated = b.date.getTime() === UNDATED
+    if (aUndated !== bUndated) return aUndated ? 1 : -1
+    return b.date.getTime() - a.date.getTime()
+  })
 })
 </script>
 
