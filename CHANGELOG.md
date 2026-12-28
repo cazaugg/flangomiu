@@ -4,7 +4,7 @@ All notable changes to Flangomiu are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-28
 
 ### Added
 
@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- All-day events and appointments now use date-only start/end pickers without
+  time selection; multi-day all-day entries display both dates.
+- Calendar agenda now shows future dates on top and older dates below, with
+  events within a day also sorted newest first.
 - The app version is now maintained centrally in the repository's root
   `VERSION` file; private package metadata uses the placeholder `0.0.0`.
 
