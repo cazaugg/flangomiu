@@ -1,8 +1,9 @@
 from flask import Blueprint, jsonify, request
 
+from .. import immich
 from ..extensions import db
 from ..media import allowed, delete_picture_files, store_picture
-from ..models import Person, Pin, Tag
+from ..models import Person, Picture, Pin, Tag
 from .auth import login_required, write_required
 
 bp = Blueprint("pins", __name__, url_prefix="/api/pins")
@@ -84,13 +85,24 @@ def _drop_picture(picture) -> None:
 
 def _apply_image(pin, upload_file) -> str | None:
     """Handle upload/replacement/removal. Returns an error message when invalid."""
-    remove = str(_payload().get("remove_image") or "").lower() in {"1", "true", "yes"}
+    data = _payload()
+    remove = str(data.get("remove_image") or "").lower() in {"1", "true", "yes"}
+    immich_asset_id = data.get("immich_asset_id")
 
     if upload_file and upload_file.filename:
         if not allowed(upload_file.filename):
             return f"unsupported file type: {upload_file.filename}"
         previous = pin.image
         picture = store_picture(upload_file)
+        db.session.add(picture)
+        pin.image = picture
+        db.session.flush()
+        _drop_picture(previous)
+    elif immich_asset_id:
+        # Creates a fresh, pin-owned Picture row; the asset stays in Immich.
+        assets = immich.resolve_assets([immich_asset_id])
+        previous = pin.image
+        picture = immich.create_picture(assets[0])
         db.session.add(picture)
         pin.image = picture
         db.session.flush()
@@ -126,7 +138,11 @@ def create_pin():
     upload_file = request.files.get("file")
 
     pin = Pin()
-    error = _apply_image(pin, upload_file)
+    try:
+        error = _apply_image(pin, upload_file)
+    except immich.ImmichError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), exc.status
     if error:
         return jsonify({"error": error}), 400
     if not text and not pin.image:
@@ -154,13 +170,18 @@ def update_pin(pin_id):
 
     text = (data.get("text") or "").strip() if "text" in data else (pin.text or "").strip()
     has_new_file = bool(upload_file and upload_file.filename)
+    has_new_image = bool(data.get("immich_asset_id"))
     keeps_image = bool(pin.image_id) and not remove_image
-    if not text and not has_new_file and not keeps_image:
+    if not text and not has_new_file and not keeps_image and not has_new_image:
         return jsonify({"error": "text or an image is required"}), 400
     if has_new_file and not allowed(upload_file.filename):
         return jsonify({"error": f"unsupported file type: {upload_file.filename}"}), 400
 
-    image_error = _apply_image(pin, upload_file)
+    try:
+        image_error = _apply_image(pin, upload_file)
+    except immich.ImmichError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), exc.status
     if image_error:
         return jsonify({"error": image_error}), 400
 

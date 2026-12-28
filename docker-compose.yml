@@ -26,6 +26,11 @@ services:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-32}
       SESSION_LIFETIME_DAYS: ${SESSION_LIFETIME_DAYS:-30}
       LOGIN_RATELIMIT: "${LOGIN_RATELIMIT:-5 per minute, 30 per hour}"
+      # Optional Immich integration (live picture references, never copied).
+      IMMICH_URL: ${IMMICH_URL:-}
+      IMMICH_API_KEY: ${IMMICH_API_KEY:-}
+      IMMICH_API_KEY_FILE: ${IMMICH_API_KEY_FILE:-}
+      IMMICH_VERIFY_SSL: ${IMMICH_VERIFY_SSL:-true}
     volumes:
       # Host path holding the SQLite database and all uploaded pictures.
       # Must be writable by uid/gid 10001: sudo chown -R 10001:10001 /data/flangomiu

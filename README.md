@@ -180,6 +180,8 @@ sudo chown -R 10001:10001 /data/flagomiu
    - `SESSION_COOKIE_SECURE=true` (Standard, wenn `APP_ENV=production`)
    - `TZ=Europe/Zurich` (wichtig: die App rechnet mit lokaler Zeit)
    - optional `MAX_UPLOAD_MB` (Standard 32)
+   - optional `IMMICH_URL` / `IMMICH_API_KEY` bzw. `IMMICH_API_KEY_FILE` für
+     die Immich-Integration (siehe unten)
 7. Deployen. Beim ersten Start werden Tabellen und Admin-Account automatisch
    angelegt; Demo-Daten werden **nicht** eingespielt.
 
@@ -212,6 +214,34 @@ rsync -a /data/flagomiu/uploads/ /backup/uploads/
 Coolifys eingebaute Datenbank-Backups greifen bei SQLite nicht — dafür einen
 Host-Cronjob oder einen Coolify Scheduled Task verwenden und das Backup
 zusätzlich extern (z. B. restic) sichern.
+
+### Immich-Integration (optional)
+
+Mit `IMMICH_URL` (Basis-URL, z. B. `https://immich.example.com`) und
+`IMMICH_API_KEY` (oder `IMMICH_API_KEY_FILE`) erscheint überall, wo Bilder
+hochgeladen werden (Erlebnisse, Wissen/Markdown, Pinwand), für Schreib- und
+Admin-Accounts der Button «Aus Immich wählen». Dort kann man per Zeitstrahl
+oder Suche Bilder aus einer zentralen Immich-Instanz auswählen. Beim lokalen
+`npm run dev` werden die `IMMICH_*`-Einträge automatisch aus der `.env` im
+Repo-Root gelesen.
+
+- **API-Key:** In Immich unter *Account Settings → API Keys* anlegen, nur mit
+  Leserechten `asset.read`, `asset.view`, `asset.download`. Der Key sieht nur
+  die Bibliothek seines Users (plus geteilte Partner-Inhalte) und bleibt im
+  Backend — das Frontend lädt alle Bilder über einen Proxy.
+- **TLS:** Standardmässig wird das Immich-Zertifikat geprüft. Bei einer
+  Instanz mit selbstsigniertem bzw. lokalem CA-Zertifikat (z. B. mkcert) kann
+  `IMMICH_VERIFY_SSL=false` gesetzt werden.
+- **Keine Kopien:** Flangomiu speichert nur eine Referenz auf das Immich-Asset.
+  Bilder werden weder kopiert noch umformatiert; Immich muss aus dem Container
+  erreichbar sein. Ist Immich nicht erreichbar, funktionieren Picker und neue
+  Bilder nicht mehr; bereits geladene Bilder bleiben über den Browser-Cache
+  verfügbar.
+- **Löschen:** Das Entfernen eines Bildes in Flangomiu löscht nur die Referenz,
+  niemals das Bild in Immich. Wird ein Asset in Immich gelöscht, bleibt in
+  Flangomiu ein Platzhalter zurück.
+- **Backup:** Bilder liegen weiterhin in Immich — Immich muss separat gesichert
+  werden.
 
 > **Achtung:** `npm run seed` bzw. `uv run python seed_db.py` löscht alle
 > Tabellen. Nur lokal für Demo-Daten verwenden, niemals auf der

@@ -1,6 +1,15 @@
-from flask import Blueprint, abort, current_app, jsonify, request, send_from_directory
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    jsonify,
+    request,
+    send_from_directory,
+    stream_with_context,
+)
 
-from .. import IMMUTABLE
+from .. import IMMUTABLE, immich
 from ..extensions import db
 from ..media import allowed, delete_picture_files, store_picture
 from ..models import Picture
@@ -24,12 +33,39 @@ def _send(relative_path):
     return response
 
 
+def _send_immich(picture, kind):
+    try:
+        upstream = immich.open_asset_stream(picture.immich_asset_id, kind)
+    except immich.ImmichError as error:
+        return jsonify({"error": str(error)}), error.status
+
+    def generate():
+        try:
+            for chunk in upstream.iter_content(chunk_size=64 * 1024):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    response = Response(
+        stream_with_context(generate()),
+        content_type=upstream.headers.get("Content-Type") or "application/octet-stream",
+    )
+    length = upstream.headers.get("Content-Length")
+    if length and length.isdigit():
+        response.headers["Content-Length"] = length
+    response.headers["Cache-Control"] = IMMUTABLE
+    return response
+
+
 @bp.get("/<int:picture_id>/file")
 @login_required
 def file(picture_id):
     picture = db.session.get(Picture, picture_id)
     if not picture:
         abort(404)
+    if picture.is_immich:
+        return _send_immich(picture, "original")
     return _send(picture.path)
 
 
@@ -39,6 +75,8 @@ def thumb(picture_id):
     picture = db.session.get(Picture, picture_id)
     if not picture:
         abort(404)
+    if picture.is_immich:
+        return _send_immich(picture, "thumbnail")
     return _send(picture.thumb_path or picture.path)
 
 
@@ -58,6 +96,24 @@ def upload():
     db.session.add(picture)
     db.session.commit()
     return jsonify({"picture": picture.to_dict()}), 201
+
+
+@bp.post("/immich")
+@write_required
+def import_from_immich():
+    data = request.get_json(silent=True) or {}
+    try:
+        assets = immich.resolve_assets(data.get("asset_ids"))
+        pictures = []
+        for asset in assets:
+            picture = immich.create_picture(asset)
+            db.session.add(picture)
+            pictures.append(picture)
+        db.session.commit()
+    except immich.ImmichError as error:
+        db.session.rollback()
+        return jsonify({"error": str(error)}), error.status
+    return jsonify({"pictures": [picture.to_dict() for picture in pictures]}), 201
 
 
 @bp.patch("/<int:picture_id>")

@@ -98,6 +98,10 @@ def store_picture(file, name: str | None = None, description: str = "") -> Pictu
 
 
 def delete_picture_files(picture: Picture) -> None:
+    if picture.is_immich:
+        # Remote pictures never have files on disk; the asset itself stays in
+        # Immich (deleting a picture in Flangomiu only drops the reference).
+        return
     folder = _upload_dir()
     for relative in {picture.path, picture.thumb_path}:
         if not relative:

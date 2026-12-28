@@ -301,8 +301,36 @@ process.on('SIGTERM', () => shutdown(0))
 // ---------------------------------------------------------------------------
 // dev
 // ---------------------------------------------------------------------------
+
+/** Read IMMICH_* settings from the root .env into the dev processes.
+ *  Only the Immich keys are loaded: the same .env also holds deployment
+ *  settings (e.g. DATA_DIR=/data/flagomiu) that must not leak into local dev.
+ *  Real environment variables win over the file. */
+function loadDevEnv() {
+  const file = path.join(ROOT, '.env')
+  if (!existsSync(file)) return
+  for (const rawLine of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/)
+    if (!match) continue
+    const [, key, rawValue] = match
+    if (!key.startsWith('IMMICH_')) continue
+    let value = rawValue.trim()
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      value = value.slice(1, -1)
+    }
+    if (value && process.env[key] === undefined) process.env[key] = value
+  }
+}
+
 async function cmdDev() {
   checkNode()
+  loadDevEnv()
 
   const onlyApi = has('--api')
   const onlyWeb = has('--web')

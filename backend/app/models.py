@@ -34,6 +34,9 @@ pin_people = db.Table(
 )
 
 
+IMMICH_PATH_PREFIX = "immich:"
+
+
 class Picture(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(255), nullable=False)
@@ -41,6 +44,21 @@ class Picture(db.Model):
     thumb_path = db.Column(db.String(512), nullable=True)
     description = db.Column(db.Text, default="")
     created_at = db.Column(db.DateTime, default=datetime.now)
+
+    @property
+    def is_immich(self):
+        """True for pictures that reference an Immich asset instead of a local file.
+
+        Local files are always stored as "<uuid>.<ext>", so the "immich:"
+        prefix on path cannot collide with an uploaded file name.
+        """
+        return (self.path or "").startswith(IMMICH_PATH_PREFIX)
+
+    @property
+    def immich_asset_id(self):
+        if not self.is_immich:
+            return None
+        return self.path[len(IMMICH_PATH_PREFIX):]
 
     def to_dict(self):
         return {

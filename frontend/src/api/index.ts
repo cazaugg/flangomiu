@@ -2,6 +2,7 @@ import type {
   DiaryYear,
   EventItem,
   EventKind,
+  ImmichAsset,
   KnowledgeEntry,
   Person,
   Picture,
@@ -83,6 +84,7 @@ export interface PinPayload {
   tags?: string[]
   people_ids?: number[]
   remove_image?: boolean
+  immich_asset_id?: string
 }
 
 function pinForm(payload: PinPayload, file?: File | null): FormData {
@@ -92,14 +94,18 @@ function pinForm(payload: PinPayload, file?: File | null): FormData {
   form.append('tags', (payload.tags ?? []).join(','))
   form.append('people_ids', (payload.people_ids ?? []).join(','))
   if (payload.remove_image) form.append('remove_image', '1')
+  if (payload.immich_asset_id) form.append('immich_asset_id', payload.immich_asset_id)
   if (file) form.append('file', file)
   return form
 }
 
 export const authApi = {
-  me: () => api.get<{ user: User | null }>('/auth/me'),
+  me: () => api.get<{ user: User | null; immich?: { enabled: boolean } }>('/auth/me'),
   login: (username: string, password: string) =>
-    api.post<{ user: User }>('/auth/login', { username, password }),
+    api.post<{ user: User; immich?: { enabled: boolean } }>('/auth/login', {
+      username,
+      password,
+    }),
   logout: () => api.post<{ ok: boolean }>('/auth/logout'),
   changePassword: (currentPassword: string, newPassword: string) =>
     api.put<{ ok: boolean }>('/auth/password', {
@@ -121,6 +127,10 @@ export const eventsApi = {
     files.forEach((file) => form.append('files', file))
     return api.post<{ event: EventItem }>(`/events/${id}/pictures`, form)
   },
+  importPictures: (id: number | string, assetIds: string[]) =>
+    api.post<{ event: EventItem }>(`/events/${id}/pictures/immich`, {
+      asset_ids: assetIds,
+    }),
   removePicture: (eventId: number | string, pictureId: number) =>
     api.del<{ event: EventItem }>(`/events/${eventId}/pictures/${pictureId}`),
   reorderPictures: (eventId: number | string, pictureIds: number[]) =>
@@ -200,6 +210,14 @@ export const pinsApi = {
   update: (id: number, payload: PinPayload, file?: File | null) =>
     api.put<{ pin: PinItem }>(`/pins/${id}`, pinForm(payload, file)),
   remove: (id: number) => api.del<{ ok: boolean }>(`/pins/${id}`),
+}
+
+export const immichApi = {
+  assets: (params?: { q?: string; page?: number; from?: string; to?: string }) =>
+    api.get<{ items: ImmichAsset[]; hasMore: boolean }>(`/immich/assets${qs(params)}`),
+  thumbUrl: (assetId: string) => `/api/immich/thumb/${encodeURIComponent(assetId)}`,
+  importPictures: (assetIds: string[]) =>
+    api.post<{ pictures: Picture[] }>('/pictures/immich', { asset_ids: assetIds }),
 }
 
 export const picturesApi = {

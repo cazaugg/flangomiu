@@ -151,6 +151,13 @@ def create_app(config_object=Config):
             supports_credentials=True,
         )
 
+    if bool((app.config.get("IMMICH_URL") or "").strip()) != bool(
+        (app.config.get("IMMICH_API_KEY") or "").strip()
+    ):
+        app.logger.warning(
+            "Immich integration disabled: set both IMMICH_URL and IMMICH_API_KEY"
+        )
+
     from .api import BLUEPRINTS
 
     for bp in BLUEPRINTS:

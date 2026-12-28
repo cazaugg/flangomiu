@@ -3,19 +3,23 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import MarkdownView from './MarkdownView.vue'
+import ImmichPicker from '@/components/images/ImmichPicker.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
-import { picturesApi } from '@/api'
+import { immichApi, picturesApi } from '@/api'
+import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 
 const model = defineModel<string>({ default: '' })
 
 const { t } = useI18n()
+const auth = useAuthStore()
 const ui = useUiStore()
 
 const textarea = ref<HTMLTextAreaElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const mode = ref('write')
 const uploading = ref(false)
+const immichOpen = ref(false)
 
 const modeOptions = computed(() => [
   { value: 'write', label: t('knowledge.write') },
@@ -53,6 +57,29 @@ function insert(before: string, after = '', placeholder = '') {
 function openImagePicker() {
   savedRange = currentRange()
   fileInput.value?.click()
+}
+
+function openImmichPicker() {
+  savedRange = currentRange()
+  immichOpen.value = true
+}
+
+async function onImmichSelect(assetIds: string[]) {
+  immichOpen.value = false
+  const assetId = assetIds[0]
+  if (!assetId) return
+  uploading.value = true
+  try {
+    const { pictures } = await immichApi.importPictures([assetId])
+    const picture = pictures[0]
+    if (picture) {
+      insertAt(savedRange.start, savedRange.end, `![${picture.name}](${picture.url})\n`)
+    }
+  } catch (error) {
+    ui.error((error as Error).message)
+  } finally {
+    uploading.value = false
+  }
 }
 
 async function onFile(event: Event) {
@@ -105,6 +132,16 @@ async function onFile(event: Event) {
         >
           {{ uploading ? '…' : '🖼️' }}
         </button>
+        <button
+          v-if="auth.canUseImmich"
+          type="button"
+          :class="toolbarClass"
+          :title="t('immich.open')"
+          :disabled="uploading"
+          @click="openImmichPicker"
+        >
+          {{ t('immich.toolbar') }}
+        </button>
       </div>
 
       <div class="md:hidden">
@@ -138,6 +175,13 @@ async function onFile(event: Event) {
       type="file"
       accept="image/*"
       @change="onFile"
+    />
+
+    <ImmichPicker
+      :open="immichOpen"
+      single
+      @close="immichOpen = false"
+      @select="onImmichSelect"
     />
   </div>
 </template>

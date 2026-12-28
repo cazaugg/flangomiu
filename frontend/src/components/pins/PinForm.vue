@@ -10,7 +10,8 @@ import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
 import ImageUploader from '@/components/images/ImageUploader.vue'
-import type { PinPayload } from '@/api'
+import { immichApi, type PinPayload } from '@/api'
+import { useAuthStore } from '@/stores/auth'
 import type { Person, PinItem } from '@/types'
 
 const props = defineProps<{
@@ -25,6 +26,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; submit: [PinPayload, File | null] }>()
 
 const { t } = useI18n()
+const auth = useAuthStore()
 
 const form = reactive({
   author: '',
@@ -33,6 +35,7 @@ const form = reactive({
   people_ids: [] as number[],
   removeImage: false,
   file: null as File | null,
+  immichAssetId: '' as string,
   preview: null as string | null,
 })
 
@@ -56,6 +59,7 @@ watch(
     form.people_ids = props.initial?.people.map((person) => person.id) ?? []
     form.removeImage = false
     form.file = null
+    form.immichAssetId = ''
   },
   { immediate: true },
 )
@@ -75,12 +79,24 @@ function onFiles(files: File[]) {
   objectUrl = URL.createObjectURL(file)
   form.preview = objectUrl
   form.file = file
+  form.immichAssetId = ''
+  form.removeImage = false
+}
+
+function onImmich(assetIds: string[]) {
+  const assetId = assetIds[0]
+  if (!assetId) return
+  clearPreview()
+  form.preview = immichApi.thumbUrl(assetId)
+  form.immichAssetId = assetId
+  form.file = null
   form.removeImage = false
 }
 
 function removeImage() {
   clearPreview()
   form.file = null
+  form.immichAssetId = ''
   form.removeImage = Boolean(props.initial?.image)
 }
 
@@ -100,6 +116,7 @@ function submit() {
       tags: form.tags,
       people_ids: form.people_ids,
       remove_image: form.removeImage,
+      immich_asset_id: form.immichAssetId || undefined,
     },
     form.file,
   )
@@ -152,7 +169,13 @@ function submit() {
             {{ t('pinboard.removeImage') }}
           </button>
         </div>
-        <ImageUploader v-else @files="onFiles" />
+        <ImageUploader
+          v-else
+          :immich="auth.canUseImmich"
+          immich-single
+          @files="onFiles"
+          @immich="onImmich"
+        />
       </BaseField>
 
       <div class="flex justify-end gap-2 pt-2">

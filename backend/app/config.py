@@ -39,6 +39,31 @@ def _secret_key() -> str:
     return "dev-secret-change-me"
 
 
+def _immich_url() -> str:
+    """Base URL of the Immich instance, without trailing slash or /api.
+
+    A bare hostname (no scheme) defaults to https://.
+    """
+    value = (os.environ.get("IMMICH_URL") or "").strip().rstrip("/")
+    if value and "://" not in value:
+        value = f"https://{value}"
+    if value.lower().endswith("/api"):
+        value = value[:-4].rstrip("/")
+    return value
+
+
+def _immich_api_key() -> str:
+    """Immich API key from IMMICH_API_KEY_FILE (wins) or IMMICH_API_KEY."""
+    file_path = (os.environ.get("IMMICH_API_KEY_FILE") or "").strip()
+    if file_path:
+        try:
+            with open(file_path, encoding="utf-8") as fh:
+                return fh.read().strip()
+        except OSError:
+            return ""
+    return (os.environ.get("IMMICH_API_KEY") or "").strip()
+
+
 class Config:
     APP_ENV = APP_ENV
     IS_PRODUCTION = IS_PRODUCTION
@@ -64,6 +89,15 @@ class Config:
     ]
 
     MAX_CONTENT_LENGTH = int(os.environ.get("MAX_UPLOAD_MB", "32")) * 1024 * 1024
+
+    # Optional Immich integration: when both are set, users can pick pictures
+    # from a central Immich instance. Pictures are referenced live through the
+    # backend proxy, never copied or modified.
+    IMMICH_URL = _immich_url()
+    IMMICH_API_KEY = _immich_api_key()
+    # Verify Immich's TLS certificate. Default true; set false only for
+    # instances using a self-signed/local-CA certificate the runtime does not trust.
+    IMMICH_VERIFY_SSL = env_bool("IMMICH_VERIFY_SSL", True)
 
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", IS_PRODUCTION)

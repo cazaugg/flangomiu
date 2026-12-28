@@ -18,6 +18,12 @@ export interface Picture {
   thumb: string
 }
 
+export interface ImmichAsset {
+  id: string
+  name: string
+  takenAt: string
+}
+
 export type UserRole = 'admin' | 'write' | 'read'
 
 export interface Account {

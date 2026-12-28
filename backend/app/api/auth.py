@@ -4,6 +4,7 @@ from functools import wraps
 from flask import Blueprint, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .. import immich
 from ..extensions import db, limiter
 from ..models import MIN_PASSWORD_LENGTH, Person
 
@@ -85,7 +86,9 @@ def login():
     # Persistent login: the cookie outlives the browser session and expires
     # after PERMANENT_SESSION_LIFETIME (refreshed on each request).
     session.permanent = True
-    return jsonify({"user": person.to_account_dict()})
+    return jsonify(
+        {"user": person.to_account_dict(), "immich": {"enabled": immich.enabled()}}
+    )
 
 
 @bp.post("/logout")
@@ -99,7 +102,12 @@ def logout():
 @bp.get("/me")
 def me():
     user = current_user()
-    return jsonify({"user": user.to_account_dict() if user else None})
+    return jsonify(
+        {
+            "user": user.to_account_dict() if user else None,
+            "immich": {"enabled": immich.enabled()},
+        }
+    )
 
 
 # Same per-IP limit as login, counted separately (own bucket per

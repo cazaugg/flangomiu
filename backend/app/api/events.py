@@ -1,5 +1,6 @@
 from flask import Blueprint, g, jsonify, request
 
+from .. import immich
 from ..extensions import db
 from ..kinds import EVENT_KINDS, STORED_KINDS
 from ..media import allowed, delete_picture_files, store_picture, verify_image
@@ -148,6 +149,31 @@ def upload_event_pictures(event_id):
         position += 1
 
     db.session.commit()
+    return jsonify({"event": event.to_dict()}), 201
+
+
+@bp.post("/<int:event_id>/pictures/immich")
+@write_required
+def import_event_pictures(event_id):
+    event = db.session.get(Event, event_id)
+    if not event or not can_view(event, g.user):
+        return jsonify({"error": "not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+    try:
+        assets = immich.resolve_assets(data.get("asset_ids"))
+        position = len(event.pictures)
+        for asset in assets:
+            picture = immich.create_picture(asset)
+            db.session.add(picture)
+            _append_picture(event, picture, position)
+            if event.cover_picture_id is None:
+                event.cover_picture_id = picture.id
+            position += 1
+        db.session.commit()
+    except immich.ImmichError as error:
+        db.session.rollback()
+        return jsonify({"error": str(error)}), error.status
     return jsonify({"event": event.to_dict()}), 201
 
 

@@ -67,6 +67,19 @@ async function upload(files: File[]) {
   }
 }
 
+async function importFromImmich(assetIds: string[]) {
+  if (!event.value || !assetIds.length) return
+  uploading.value = true
+  try {
+    event.value = (await eventsApi.importPictures(event.value.id, assetIds)).event
+    ui.success(t('immich.imported'))
+  } catch (error) {
+    ui.error((error as Error).message)
+  } finally {
+    uploading.value = false
+  }
+}
+
 async function updateCaption(picture: Picture, description: string) {
   if (!event.value || description === picture.description) return
   try {
@@ -194,7 +207,13 @@ async function removeEvent() {
           </span>
         </h2>
 
-        <ImageUploader v-if="auth.isWriter" :busy="uploading" @files="upload" />
+        <ImageUploader
+          v-if="auth.isWriter"
+          :busy="uploading"
+          :immich="auth.canUseImmich"
+          @files="upload"
+          @immich="importFromImmich"
+        />
 
         <PictureGallery
           v-if="event.pictures.length"
