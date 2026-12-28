@@ -66,6 +66,20 @@ function reset() {
 
 watch(() => [props.open, props.initial], reset, { immediate: true })
 
+function stripTime(value: string): string {
+  return value ? `${value.slice(0, 10)}T00:00` : ''
+}
+
+watch(
+  () => form.all_day,
+  (allDay) => {
+    if (!allDay) return
+    // All-day events only carry dates; drop any hidden times from before the toggle.
+    form.start = stripTime(form.start)
+    form.stop = stripTime(form.stop)
+  },
+)
+
 function updateStart(value: string) {
   form.start = value
   // Mirror the start into the end until the user edits the end themselves,
@@ -94,8 +108,8 @@ function submit() {
     kind: form.kind,
     description: form.description,
     location: form.location,
-    start: form.start || null,
-    stop: form.stop || null,
+    start: (form.all_day ? stripTime(form.start) : form.start) || null,
+    stop: (form.all_day ? stripTime(form.stop) : form.stop) || null,
     all_day: form.all_day,
     people_ids: form.people_ids,
   })
@@ -115,10 +129,18 @@ function submit() {
 
       <div class="grid grid-cols-2 gap-3">
         <BaseField label="Beginn">
-          <DateTimeInput :model-value="form.start" @update:model-value="updateStart" />
+          <DateTimeInput
+            :model-value="form.start"
+            :date-only="form.all_day"
+            @update:model-value="updateStart"
+          />
         </BaseField>
         <BaseField label="Ende">
-          <DateTimeInput :model-value="form.stop" @update:model-value="updateStop" />
+          <DateTimeInput
+            :model-value="form.stop"
+            :date-only="form.all_day"
+            @update:model-value="updateStop"
+          />
         </BaseField>
       </div>
 

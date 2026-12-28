@@ -31,8 +31,12 @@ export function formatRange(start: string | null, stop: string | null, allDay = 
   if (!from) return 'Ohne Datum'
   if (!to) return formatDateTime(start)
   const sameDay = from.toDateString() === to.toDateString()
-  if (allDay || sameDay) {
-    return `${format(from, 'd. MMM yyyy', { locale: de })}${allDay ? ' · ganztägig' : ` · ${format(from, 'HH:mm')}–${format(to, 'HH:mm')}`}`
+  if (allDay) {
+    if (sameDay) return `${format(from, 'd. MMM yyyy', { locale: de })} · ganztägig`
+    return `${format(from, 'd. MMM', { locale: de })} – ${format(to, 'd. MMM yyyy', { locale: de })}`
+  }
+  if (sameDay) {
+    return `${format(from, 'd. MMM yyyy', { locale: de })} · ${format(from, 'HH:mm')}–${format(to, 'HH:mm')}`
   }
   return `${format(from, 'd. MMM', { locale: de })} – ${format(to, 'd. MMM yyyy', { locale: de })}`
 }

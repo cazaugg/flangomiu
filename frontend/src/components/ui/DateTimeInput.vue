@@ -17,7 +17,7 @@ import { de } from 'date-fns/locale'
 import { toDate } from '@/lib/date'
 import BaseIconButton from './BaseIconButton.vue'
 
-const props = defineProps<{ modelValue: string; disabled?: boolean }>()
+const props = defineProps<{ modelValue: string; disabled?: boolean; dateOnly?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
@@ -54,7 +54,8 @@ const days = computed(() => {
 
 const display = computed(() => {
   if (!selected.value) return ''
-  return `${format(selected.value, 'dd.MM.yyyy')} ${pad(hour.value)}:${pad(minute.value)}`
+  const datePart = format(selected.value, 'dd.MM.yyyy')
+  return props.dateOnly ? datePart : `${datePart} ${pad(hour.value)}:${pad(minute.value)}`
 })
 
 function pad(value: number): string {
@@ -63,7 +64,11 @@ function pad(value: number): string {
 
 function emitValue() {
   if (!selected.value) return
-  emit('update:modelValue', `${format(selected.value, 'yyyy-MM-dd')}T${pad(hour.value)}:${pad(minute.value)}`)
+  const datePart = format(selected.value, 'yyyy-MM-dd')
+  emit(
+    'update:modelValue',
+    props.dateOnly ? `${datePart}T00:00` : `${datePart}T${pad(hour.value)}:${pad(minute.value)}`,
+  )
 }
 
 function selectDay(day: Date) {
@@ -176,7 +181,7 @@ onBeforeUnmount(() => {
       :aria-expanded="open"
       @click="toggle"
     >
-      <span>{{ display || 'TT.MM.JJJJ HH:MM' }}</span>
+      <span>{{ display || (dateOnly ? 'TT.MM.JJJJ' : 'TT.MM.JJJJ HH:MM') }}</span>
       <span class="text-xs text-stone-400">▾</span>
     </button>
 
@@ -219,7 +224,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div class="mt-3 flex items-center gap-2 border-t border-sand-100 pt-3">
+      <div v-if="!dateOnly" class="mt-3 flex items-center gap-2 border-t border-sand-100 pt-3">
         <span class="text-xs font-medium text-stone-500">Uhrzeit</span>
         <select
           :value="hour"
